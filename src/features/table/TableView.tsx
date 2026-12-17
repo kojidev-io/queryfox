@@ -1,0 +1,108 @@
+import { Alert, Button, Spinner, Tabs, TabsList, TabsTrigger } from '@pradnyakuswara/ui';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { api, type Connection, type RowFilter } from '../../shared/api';
+import type { TableSelection } from '../connections/Explorer';
+import { useAsync } from '../../shared/hooks';
+import { RefreshIcon, TerminalIcon } from '../../shared/icons';
+import { DataGrid } from './DataGrid';
+import { StructureView } from './StructureView';
+import type { Jump } from '../workspace/useTabs';
+
+// Uses CodeMirror, which only loads when needed.
+const DdlView = lazy(() => import('./DdlView').then((m) => ({ default: m.DdlView })));
+
+interface Props {
+  selection: TableSelection;
+  connection: Connection | undefined;
+  onOpenInEditor: (sql?: string) => void;
+  jump: Jump | undefined;
+  onFollow: (schema: string, table: string, filters: RowFilter[]) => void;
+}
+
+export function TableView({ selection, connection, onOpenInEditor, jump, onFollow }: Props) {
+  const [version, setVersion] = useState(0);
+  const [state] = useAsync(
+    () => api.describeTable(selection.connectionId, selection.schema, selection.table),
+    [selection.connectionId, selection.schema, selection.table, version],
+  );
+  // Like DBeaver, a table opens on its structure; the data is one click away.
+  const [view, setView] = useState<'data' | 'structure' | 'ddl'>(jump ? 'data' : 'structure');
+  // The rows are only fetched once the Data tab has been opened, then the grid stays mounted (keeps unsaved edits).
+  const [dataOpened, setDataOpened] = useState(!!jump);
+  useEffect(() => {
+    if (!jump) return;
+    setView('data');
+    setDataOpened(true);
+  }, [jump?.n]);
+
+  return (
+    <section className="table-view">
+      <header className="view-head">
+        <h2 className="view-title">
+          <span className="muted">
+            {connection?.name} / {selection.schema} /{' '}
+          </span>
+          {selection.table}
+        </h2>
+        <div className="query-actions">
+          <Button variant="outline" size="sm" leftIcon={<TerminalIcon />} onClick={() => onOpenInEditor()} disabled={!connection}>
+            Open in editor
+          </Button>
+          <Button variant="outline" size="sm" leftIcon={<RefreshIcon />} onClick={() => setVersion((v) => v + 1)}>
+            Refresh
+          </Button>
+        </div>
+      </header>
+
+      {state.status === 'loading' && (
+        <div className="center-inline" role="status" aria-label="Loading">
+          <Spinner />
+        </div>
+      )}
+      {state.status === 'error' && <Alert variant="danger">{state.message}</Alert>}
+      {state.status === 'ready' && (
+        <>
+          <Tabs value={view} onValueChange={(v) => {
+              setView(v === 'structure' || v === 'ddl' ? v : 'data');
+              if (v === 'data') setDataOpened(true);
+            }} variant="underline">
+            <TabsList aria-label="Table sections">
+              <TabsTrigger value="structure">Structure</TabsTrigger>
+              <TabsTrigger value="data">Data</TabsTrigger>
+              <TabsTrigger value="ddl">DDL</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {/* Both panels stay mounted, so unsaved grid edits survive a look at the structure. */}
+          <div className="table-pane" hidden={view !== 'data'}>
+            {connection && dataOpened && (
+              <DataGrid
+                key={`${selection.connectionId}/${selection.schema}/${selection.table}`}
+                connection={connection}
+                schema={selection.schema}
+                table={selection.table}
+                columns={state.data.columns}
+                jump={jump}
+                onFollow={onFollow}
+              />
+            )}
+          </div>
+          {view === 'ddl' && connection && (
+            <Suspense fallback={<Spinner />}>
+              <DdlView key={version} connection={connection} schema={selection.schema} table={selection.table} onOpenInEditor={onOpenInEditor} />
+            </Suspense>
+          )}
+          <div className="table-pane table-pane-scroll" hidden={view !== 'structure'}>
+            <StructureView
+              connectionId={selection.connectionId}
+              schema={selection.schema}
+              table={selection.table}
+              columns={state.data.columns}
+              indexes={state.data.indexes}
+              version={version}
+            />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

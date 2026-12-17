@@ -1,0 +1,28 @@
+# Dependencies and build output
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+coverage/
+*.tsbuildinfo
+
+# Mobile icons made by `tauri icon`; this app is desktop only
+src-tauri/icons/android/
+src-tauri/icons/ios/
+
+# Logs
+*.log
+
+# Secrets and local data
+.env
+.env.*
+*.db
+*.pem
+*.key
+
+# Editors and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json

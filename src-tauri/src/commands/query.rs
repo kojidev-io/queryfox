@@ -1,0 +1,134 @@
+//! The SQL editor: its safety checks, and cancelling.
+
+use std::{collections::HashMap, sync::Arc};
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tauri::State;
+use tokio::sync::Notify;
+
+use super::{Sessions, open, session};
+use crate::{
+    db::{
+        Session, meta,
+        query::{self, QueryResult},
+    },
+    error::AppError,
+    sql::{self, BindError, Scope},
+    store::{Engine, Store},
+};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryRequest {
+    sql: String,
+    max_rows: Option<usize>,
+    /// The user explicitly approved a statement that can change data.
+    #[serde(default)]
+    confirmed: bool,
+    /// Values of the ":name" parameters in the statement.
+    #[serde(default)]
+    params: HashMap<String, Option<String>>,
+    /// Set when the editor is opened on one schema rather than the whole connection.
+    schema: Option<String>,
+}
+
+const MAX_SQL_CHARS: usize = 100_000;
+
+#[tauri::command]
+pub async fn run_query(
+    store: State<'_, Store>,
+    sessions: State<'_, Sessions>,
+    id: String,
+    query_id: String,
+    request: QueryRequest,
+) -> Result<QueryResult, AppError> {
+    let stop = Arc::new(Notify::new());
+    sessions.running().insert(query_id.clone(), stop.clone());
+    let result = run(&store, &sessions, &id, request, &stop).await;
+    sessions.running().remove(&query_id);
+    result
+}
+
+#[tauri::command]
+pub fn cancel_query(sessions: State<'_, Sessions>, query_id: String) {
+    if let Some(stop) = sessions.running().get(&query_id) {
+        stop.notify_one();
+    }
+}
+
+async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest, stop: &Notify) -> Result<QueryResult, AppError> {
+    if request.sql.trim().is_empty() || request.sql.chars().count() > MAX_SQL_CHARS {
+        return Err(AppError::invalid("The statement is empty or too long."));
+    }
+    let target = store.get(id)?.target;
+    let statement = sql::classify(&request.sql, target.engine);
+
+    // Checked before asking for confirmation, so nobody approves a statement that is then refused.
+    if let Some(schema) = &request.schema {
+        let mut live = open(store, sessions, id).await?;
+        let scope = scope_of(session(&mut live)?, target.engine, schema).await?;
+        if let Some(reason) = sql::scope_violation(&request.sql, target.engine, &scope) {
+            return Err(AppError::new(403, "out_of_schema", reason));
+        }
+    }
+    // First layer: a read-only connection only accepts statements that look read-only. The second
+    // is the database itself, which runs them in a READ ONLY transaction.
+    if target.read_only && !statement.read_only {
+        return Err(AppError::new(
+            403,
+            "read_only_connection",
+            "This connection is read-only. Only SELECT, SHOW, DESCRIBE, EXPLAIN and similar statements are allowed.",
+        ));
+    }
+    let bound = sql::bind(&request.sql, target.engine, &request.params).map_err(|e| match e {
+        BindError::Missing(names) => {
+            AppError::new(409, "parameters_required", "Parameter values are required.").with("names", json!(names))
+        }
+        BindError::TooMany => AppError::invalid("Too many parameters."),
+    })?;
+    if !statement.read_only && !request.confirmed {
+        return Err(AppError::new(409, "confirmation_required", "Confirmation is required.")
+            .with("command", json!(statement.keyword))
+            .with("risk", json!(if statement.high_risk { "high" } else { "normal" })));
+    }
+
+    // Cancelling also works while waiting for an earlier statement on this connection.
+    let mut live = tokio::select! {
+        biased;
+        _ = stop.notified() => return Err(AppError::new(400, "query_error", "Query cancelled.").with("kind", json!("cancelled"))),
+        live = open(store, sessions, id) => live?,
+    };
+    let session = session(&mut live)?;
+    let max_rows = request.max_rows.unwrap_or(query::MAX_ROWS).clamp(1, query::MAX_ROWS);
+    let run = query::Request { sql: &bound.sql, statement: &statement, schema: request.schema.as_deref(), max_rows, params: Vec::new() };
+    let result = query::execute(session, run, stop).await;
+    if let Err(e) = &result
+        && e.status == 502
+    {
+        session.broken = true;
+    }
+    // The database counts from the bound text; the editor needs the position in the user's.
+    result.map_err(|mut e| {
+        if let Some(position) = e.details.get("position").and_then(Value::as_u64) {
+            e.details.insert("position".into(), json!(bound.original_position(position as usize)));
+        }
+        e
+    })
+}
+
+async fn scope_of(session: &mut Session, engine: Engine, schema: &str) -> Result<Scope, AppError> {
+    let schemas = meta::schemas(session).await?;
+    if !schemas.iter().any(|s| s == schema) {
+        return Err(AppError::new(403, "out_of_schema", format!("Schema \"{schema}\" no longer exists or is not visible to this user.")));
+    }
+    // PostgreSQL tables in `public` stay reachable without a prefix.
+    let mut outside_tables = Vec::new();
+    if engine == Engine::Postgres && schema != "public" && schemas.iter().any(|s| s == "public") {
+        let name = |t: &Value| t["name"].as_str().map(str::to_owned);
+        let own: Vec<String> = meta::tables(session, schema).await?.iter().filter_map(name).collect();
+        outside_tables = meta::tables(session, "public").await?.iter().filter_map(name).filter(|n| !own.contains(n)).collect();
+    }
+    let other_schemas = schemas.into_iter().filter(|s| s != schema).collect();
+    Ok(Scope { schema: schema.to_owned(), other_schemas, outside_tables })
+}
