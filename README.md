@@ -6,18 +6,32 @@
 
 A desktop database client for **PostgreSQL** and **MySQL**, built with Tauri: a Rust backend and a React interface. It is the desktop version of the self-hosted QueryFox web app.
 
-There is no server to run and no account to sign in to. Saved passwords and API keys are kept in Windows Credential Manager and are never sent back to the interface.
+There is no server to run and no account to sign in to. Saved passwords and API keys are kept in the operating system's credential store and are never sent back to the interface.
 
-> **Status:** in development (0.1), Windows only. Try it on non-critical data first.
+> **Status:** in development (0.1), Windows and Linux. Try it on non-critical data first.
 
 ## Download
 
 1. Open the [latest release](https://github.com/kojidev-io/queryfox-desktop/releases/latest).
-2. Download one file and run it: `x64` for 64-bit Windows (almost every PC), `x86` for 32-bit Windows.
+2. Download one file for your system.
+
+### Windows
+
+Run it: `x64` for 64-bit Windows (almost every PC), `x86` for 32-bit Windows.
    - `-setup.exe` installs for your own account and needs no administrator rights.
    - `.msi` installs for the whole computer (for IT deployment) and needs administrator rights.
 
 Install only one of the two; uninstall the other first. It needs Windows 10 or 11. The installer is not code-signed yet: if Windows SmartScreen appears, choose **More info**, then **Run anyway**.
+
+### Linux (64-bit)
+
+Linux builds are attached to releases made after version 1.0.0.
+
+- `.AppImage` runs on most distributions without installing: `chmod +x QueryFox_*.AppImage`, then run it.
+- `.deb` for Debian, Ubuntu and derivatives: `sudo apt install ./QueryFox_*.deb`
+- `.rpm` for Fedora and derivatives: `sudo dnf install ./QueryFox-*.rpm`
+
+Saving passwords needs a running Secret Service provider such as GNOME Keyring or KWallet. Desktop environments like GNOME and KDE Plasma include one; a bare window manager may not.
 
 ## Features
 
@@ -31,7 +45,7 @@ Install only one of the two; uninstall the other first. It needs Windows 10 or 1
 - Data grid with filtering and sorting, and editing on writable connections (the table needs a primary key)
 - Table structure, DDL and ER diagram views
 - Optional AI assistance: turn a question into SQL, explain a statement or fix one that failed
-- Windows installers (setup `.exe` and MSI, 64-bit and 32-bit)
+- Windows installers (setup `.exe` and MSI, 64-bit and 32-bit) and Linux packages (AppImage, `.deb` and `.rpm`, 64-bit)
 
 ## AI assistance
 
@@ -49,10 +63,10 @@ Not in the web version either:
 
 ## Where data is stored
 
-| What | Where |
-| --- | --- |
-| Connections, history, saved queries, AI settings | `%APPDATA%\cloud.kojidev.queryfox\queryfox.db` |
-| Database passwords, SSH secrets, AI API key | Windows Credential Manager, service `cloud.kojidev.queryfox` |
+| What | Windows | Linux |
+| --- | --- | --- |
+| Connections, history, saved queries, AI settings | `%APPDATA%\cloud.kojidev.queryfox\queryfox.db` | `~/.local/share/cloud.kojidev.queryfox/queryfox.db` |
+| Database passwords, SSH secrets, AI API key | Credential Manager, service `cloud.kojidev.queryfox` | Secret Service keyring, service `cloud.kojidev.queryfox` |
 
 Query history keeps the full text of your statements, including any values typed into them. You can clear it from the history dialog.
 
@@ -67,14 +81,30 @@ Query history keeps the full text of your statements, including any values typed
 
 ## Build from source
 
-For development only. To use the app, [download the installer](#download).
+For development only. To use the app, [download a release](#download).
 
 ### Requirements
 
-- Windows 10 or 11 with the WebView2 runtime (included in Windows 11)
-- [Rust](https://rustup.rs) 1.92 or newer, with the MSVC toolchain
-- Visual Studio Build Tools with the "Desktop development with C++" workload
+- [Rust](https://rustup.rs) 1.92 or newer
 - [Node.js](https://nodejs.org) and [pnpm](https://pnpm.io) 12
+
+On Windows:
+
+- Windows 10 or 11 with the WebView2 runtime (included in Windows 11)
+- The MSVC Rust toolchain
+- Visual Studio Build Tools with the "Desktop development with C++" workload
+
+On Debian or Ubuntu (22.04 or newer):
+
+```sh
+sudo apt install build-essential curl wget file pkg-config libwebkit2gtk-4.1-dev libssl-dev libdbus-1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
+```
+
+On Arch and derivatives:
+
+```sh
+sudo pacman -S --needed base-devel curl wget file webkit2gtk-4.1 openssl dbus xdotool libappindicator-gtk3 librsvg patchelf xdg-utils
+```
 
 ### Getting started
 
@@ -83,13 +113,13 @@ pnpm install
 pnpm tauri dev
 ```
 
-To build the installers:
+To build the installers or packages for the system you are on:
 
 ```sh
 pnpm tauri build
 ```
 
-The results are in `src-tauri/target/release/bundle/`, under `msi/` and `nsis/`. For 32-bit installers, run `rustup target add i686-pc-windows-msvc` once, then `pnpm tauri build --target i686-pc-windows-msvc`; they land under `src-tauri/target/i686-pc-windows-msvc/`. Pushing a `v*` tag builds both on GitHub Actions and attaches them to a draft release.
+The results are in `src-tauri/target/release/bundle/`, under `msi/` and `nsis/` on Windows, or `appimage/`, `deb/` and `rpm/` on Linux. A Linux build only runs on systems with the same glibc or newer, so publish the ones from GitHub Actions (built on Ubuntu 22.04). On Arch-based systems the AppImage step can fail while stripping libraries; run it as `NO_STRIP=true pnpm tauri build`. For 32-bit Windows installers, run `rustup target add i686-pc-windows-msvc` once, then `pnpm tauri build --target i686-pc-windows-msvc`; they land under `src-tauri/target/i686-pc-windows-msvc/`. Pushing a `v*` tag builds Windows and Linux on GitHub Actions and attaches the files to a draft release.
 
 ### Checks
 

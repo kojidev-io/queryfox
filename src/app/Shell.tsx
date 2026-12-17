@@ -371,7 +371,7 @@ export function Shell() {
               title={connections.length === 0 ? 'Add your first connection' : 'Open a table or a SQL editor'}
               description={
                 connections.length === 0
-                  ? 'PostgreSQL and MySQL are supported. Passwords are kept in Windows Credential Manager and new connections are read-only by default.'
+                  ? "PostgreSQL and MySQL are supported. Passwords are kept in your system's credential store and new connections are read-only by default."
                   : 'Expanding a connection connects to it. Pick a table to inspect it, or use the terminal icon to write SQL.'
               }
               action={
