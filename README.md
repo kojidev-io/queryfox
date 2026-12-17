@@ -10,6 +10,13 @@ There is no server to run and no account to sign in to. Saved passwords and API 
 
 > **Status:** in development (0.1), Windows only. Try it on non-critical data first.
 
+## Download
+
+1. Open the [latest release](https://github.com/kojidev-io/queryfox-desktop/releases/latest).
+2. Download the `.msi` file and run it.
+
+It needs 64-bit Windows 10 or 11 and administrator rights. The installer is not code-signed yet: if Windows SmartScreen appears, choose **More info**, then **Run anyway**.
+
 ## Features
 
 - Saved connections with TLS options, a read-only mode and development / staging / production labels
@@ -38,55 +45,6 @@ Not in the web version either:
 - Follow-up questions in the AI panel
 - CSV import
 
-## Requirements
-
-- Windows 10 or 11 with the WebView2 runtime (included in Windows 11)
-- [Rust](https://rustup.rs) 1.92 or newer, with the MSVC toolchain
-- Visual Studio Build Tools with the "Desktop development with C++" workload
-- [Node.js](https://nodejs.org) and [pnpm](https://pnpm.io) 12
-
-## Getting started
-
-```sh
-pnpm install
-pnpm tauri dev
-```
-
-To build the installer:
-
-```sh
-pnpm tauri build
-```
-
-The result is `src-tauri/target/release/bundle/msi/QueryFox_0.1.0_x64_en-US.msi`. It is 64-bit (x64) only and installs for all users, so it asks for administrator rights. The installer is not code-signed, so Windows SmartScreen warns before running it.
-
-## Checks
-
-```sh
-pnpm typecheck
-pnpm test
-cd src-tauri
-cargo fmt --check
-cargo clippy --all-targets
-cargo test
-```
-
-## Project layout
-
-```
-src/                 React interface
-  app/               application shell
-  features/          one folder per screen or feature
-  shared/            API client, common components, logo
-test/                interface tests
-src-tauri/src/
-  ai/                providers, prompts, value masking and schema context
-  commands/          everything the interface is allowed to ask for
-  db/                drivers, SSH tunnel, query execution and metadata
-  sql/               working with SQL text, no database access
-  store/             saved connections, history, saved queries and secrets
-```
-
 ## Where data is stored
 
 | What | Where |
@@ -104,3 +62,56 @@ Query history keeps the full text of your statements, including any values typed
 - **One statement per run:** several statements in one request are rejected. A consequence is that MySQL `CREATE PROCEDURE` or trigger bodies containing `;` cannot be run yet.
 - **Schema editors** are a guard rail, not a permission system. Use database grants to enforce access.
 - **Limits:** a query returns at most 1,000 rows and is stopped after 30 seconds.
+
+## Build from source
+
+For development only. To use the app, [download the installer](#download).
+
+### Requirements
+
+- Windows 10 or 11 with the WebView2 runtime (included in Windows 11)
+- [Rust](https://rustup.rs) 1.92 or newer, with the MSVC toolchain
+- Visual Studio Build Tools with the "Desktop development with C++" workload
+- [Node.js](https://nodejs.org) and [pnpm](https://pnpm.io) 12
+
+### Getting started
+
+```sh
+pnpm install
+pnpm tauri dev
+```
+
+To build the installer:
+
+```sh
+pnpm tauri build
+```
+
+The result is `src-tauri/target/release/bundle/msi/QueryFox_0.1.0_x64_en-US.msi`. Pushing a `v*` tag builds it on GitHub Actions and attaches it to a draft release.
+
+### Checks
+
+```sh
+pnpm typecheck
+pnpm test
+cd src-tauri
+cargo fmt --check
+cargo clippy --all-targets
+cargo test
+```
+
+### Project layout
+
+```
+src/                 React interface
+  app/               application shell
+  features/          one folder per screen or feature
+  shared/            API client, common components, logo
+test/                interface tests
+src-tauri/src/
+  ai/                providers, prompts, value masking and schema context
+  commands/          everything the interface is allowed to ask for
+  db/                drivers, SSH tunnel, query execution and metadata
+  sql/               working with SQL text, no database access
+  store/             saved connections, history, saved queries and secrets
+```
