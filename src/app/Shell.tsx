@@ -1,6 +1,6 @@
 import { Alert, Button, EmptyState, Modal, Spinner, Tabs, TabsList, TabsTrigger } from '@pradnyakuswara/ui';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { api, type Connection, type User } from '../shared/api';
+import { api, type Connection } from '../shared/api';
 import { ConnectionDialog } from '../features/connections/ConnectionDialog';
 import { Disconnected } from '../features/connections/Disconnected';
 import { Explorer, type Selection } from '../features/connections/Explorer';
@@ -13,8 +13,6 @@ import { errorMessage, useAsync } from '../shared/hooks';
 import { DatabaseIcon, PlusIcon } from '../shared/icons';
 import { applyTheme, type Theme } from './theme';
 import { Commands, SidebarFooter, SidebarHeader } from './SidebarChrome';
-import { PasswordDialog } from './PasswordDialog';
-import { TwoFactorDialog } from './TwoFactorDialog';
 import { AiSettingsDialog } from '../features/ai/AiSettingsDialog';
 import { useSidebarOpen } from './useSidebarOpen';
 import { SIDEBAR_MAX, SIDEBAR_MIN, useSidebarWidth } from './useSidebarWidth';
@@ -26,9 +24,9 @@ const QueryView = lazy(() => import('../features/query/QueryView').then((m) => (
 
 const STATUS_REFRESH_MS = 20_000;
 
-export function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
+export function Shell() {
   const [list, reload] = useAsync(() => api.listConnections(), []);
-  const workspace = useTabs(`${user.id}:tabs`);
+  const workspace = useTabs(`local:tabs`);
   // Tabs that have had a live connection. A restored tab waits for one before it loads anything.
   const loadedTabs = useRef(new Set<string>());
   const sidebar = useSidebarWidth();
@@ -36,8 +34,6 @@ export function Shell({ user, onLogout }: { user: User; onLogout: () => void }) 
   const [connected, setConnected] = useState<ReadonlySet<string>>(new Set());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
-  const [passwordOpen, setPasswordOpen] = useState(false);
-  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [sideTab, setSideTab] = useState<'connections' | 'queries'>('connections');
   const [notice, setNotice] = useState<string | null>(null);
@@ -183,9 +179,6 @@ export function Shell({ user, onLogout }: { user: User; onLogout: () => void }) 
         onEdit={onEdit}
         onDelete={onDelete}
         onAiSettings={() => setAiSettingsOpen(true)}
-        onChangePassword={() => setPasswordOpen(true)}
-        onTwoFactor={() => setTwoFactorOpen(true)}
-        onLogout={onLogout}
         onToggleSidebar={toggleSidebar}
         onToggleTheme={toggleTheme}
         onNewConnection={() => setDialog({ editing: null })}
@@ -234,7 +227,7 @@ export function Shell({ user, onLogout }: { user: User; onLogout: () => void }) 
             {list.status === 'ready' && connections.length === 0 && <p className="muted pad">No connections yet.</p>}
             {list.status === 'ready' && connections.length > 0 && (
               <Explorer
-                storageKey={`${user.id}:tree`}
+                storageKey={`local:tree`}
                 connections={connections}
                 selection={selection}
                 onSelect={openTable}
@@ -248,7 +241,7 @@ export function Shell({ user, onLogout }: { user: User; onLogout: () => void }) 
               />
             )}
           </div>
-          <SidebarFooter user={user} theme={theme} onToggleTheme={toggleTheme} onAiSettings={() => setAiSettingsOpen(true)} onChangePassword={() => setPasswordOpen(true)} onTwoFactor={() => setTwoFactorOpen(true)} onLogout={onLogout} />
+          <SidebarFooter theme={theme} onToggleTheme={toggleTheme} onAiSettings={() => setAiSettingsOpen(true)} />
           <div
             className="side-resizer"
             role="separator"
@@ -378,7 +371,7 @@ export function Shell({ user, onLogout }: { user: User; onLogout: () => void }) 
               title={connections.length === 0 ? 'Add your first connection' : 'Open a table or a SQL editor'}
               description={
                 connections.length === 0
-                  ? 'PostgreSQL and MySQL are supported. Credentials are encrypted at rest and sessions are read-only by default.'
+                  ? 'PostgreSQL and MySQL are supported. Passwords are kept in Windows Credential Manager and new connections are read-only by default.'
                   : 'Expanding a connection connects to it. Pick a table to inspect it, or use the terminal icon to write SQL.'
               }
               action={
@@ -393,8 +386,6 @@ export function Shell({ user, onLogout }: { user: User; onLogout: () => void }) 
         </main>
       </div>
 
-      {passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />}
-      {twoFactorOpen && <TwoFactorDialog onClose={() => setTwoFactorOpen(false)} />}
       {aiSettingsOpen && <AiSettingsDialog onClose={() => setAiSettingsOpen(false)} />}
 
       {dialog && (

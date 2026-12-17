@@ -14,6 +14,11 @@ pub(super) fn failure(code: &'static str) -> AppError {
         "database_not_found" => "Database does not exist.",
         "tls_error" => "TLS/SSL error. Check the SSL mode and the server certificate.",
         "permission_denied" => "The database user lacks permission for this operation.",
+        "ssh_auth_failed" => "SSH authentication failed. Check the SSH username, password or private key.",
+        "ssh_host_key_changed" => {
+            "The SSH server key has changed. Edit the connection and enter the SSH password or key again to trust it."
+        }
+        "ssh_failed" => "Could not open the SSH tunnel. Check the SSH host and port.",
         _ => "Could not connect to the database.",
     };
     AppError::new(502, code, message)

@@ -26,9 +26,12 @@ tauri-plugin-log = "2"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 keyring = { version = "3", features = ["windows-native"] }
 uuid = { version = "1.29.3", features = ["v4"] }
-tokio = { version = "1.54.2", features = ["macros", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "sync", "time"] }
 tokio-postgres = "0.7.19"
 postgres-native-tls = "0.5.3"
 native-tls = "0.2.18"
 mysql_async = { version = "0.37.1", default-features = false, features = ["minimal-rust", "native-tls-tls"] }
 futures-util = "0.3.34"
+russh = { version = "0.66.2", default-features = false, features = ["ring", "rsa", "flate2"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json", "system-proxy", "charset", "http2"] }
+fancy-regex = "0.21.0"

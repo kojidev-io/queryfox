@@ -1,3 +1,4 @@
+mod ai;
 mod commands;
 mod db;
 mod error;
@@ -44,6 +45,17 @@ pub fn run() {
             commands::explorer::table_ddl,
             commands::explorer::routine_definition,
             commands::explorer::schema_model,
+            commands::library::list_history,
+            commands::library::delete_history_entry,
+            commands::library::clear_history,
+            commands::library::list_saved,
+            commands::library::create_saved,
+            commands::library::delete_saved,
+            commands::ai::get_ai_settings,
+            commands::ai::save_ai_settings,
+            commands::ai::delete_ai_settings,
+            commands::ai::list_ai_models,
+            commands::ai::ask_ai,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the application");

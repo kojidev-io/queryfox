@@ -1,7 +1,9 @@
 //! Everything the UI is allowed to ask for.
 
+pub mod ai;
 pub mod connections;
 pub mod explorer;
+pub mod library;
 pub mod query;
 pub mod rows;
 
@@ -15,7 +17,7 @@ use tokio::sync::{Notify, OwnedMutexGuard};
 use crate::{
     db::{self, Session},
     error::AppError,
-    store::Store,
+    store::{Store, Target},
 };
 
 type Slot = Arc<tokio::sync::Mutex<Option<Session>>>;
@@ -41,6 +43,16 @@ impl Sessions {
     }
 }
 
+/// Opens a new session for a saved connection, through its tunnel if it has one.
+async fn connect_saved(store: &Store, id: &str, target: &Target) -> Result<Session, AppError> {
+    let ssh = store.ssh_params(id)?;
+    let session = db::connect(target, &store.password(id)?, ssh.as_ref()).await?;
+    if let Some(fingerprint) = session.tunnel.as_ref().and_then(|t| t.new_fingerprint.as_deref()) {
+        store.pin_fingerprint(id, fingerprint)?;
+    }
+    Ok(session)
+}
+
 /// The live session, opened or replaced if needed. Statements on it run one after another.
 async fn open(store: &Store, sessions: &Sessions, id: &str) -> Result<Live, AppError> {
     let saved = store.get(id)?;
@@ -51,7 +63,7 @@ async fn open(store: &Store, sessions: &Sessions, id: &str) -> Result<Live, AppE
         *live = None;
     }
     if live.is_none() {
-        *live = Some(db::connect(&saved.target, &store.password(id)?).await?);
+        *live = Some(connect_saved(store, id, &saved.target).await?);
     }
     Ok(live)
 }

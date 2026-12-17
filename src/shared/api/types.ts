@@ -28,12 +28,6 @@ export interface AiAnswer {
   model: string;
 }
 
-export interface User {
-  id: number;
-  username: string;
-  role: 'admin' | 'member';
-}
-
 export type Engine = 'postgres' | 'mysql';
 export type SslMode = 'disable' | 'require' | 'verify-full';
 

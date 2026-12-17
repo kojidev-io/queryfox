@@ -1,13 +1,13 @@
 //! Saved connections and their live sessions.
 
-use serde::{Deserialize, Serialize, de::IgnoredAny};
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::{Sessions, open, session};
+use super::{Sessions, connect_saved, open, session};
 use crate::{
     db,
     error::AppError,
-    store::{self, NewConnection, Patch, SavedConnection, Store, Target},
+    store::{self, NewConnection, Patch, SavedConnection, SshInput, SshParams, Store, Target},
 };
 
 #[derive(Serialize)]
@@ -51,21 +51,28 @@ pub struct Unsaved {
     #[serde(flatten)]
     target: Target,
     password: String,
-    ssh: Option<IgnoredAny>,
+    ssh: Option<SshInput>,
 }
 
 #[tauri::command]
 pub async fn test_connection(input: Unsaved) -> Result<Connected, AppError> {
-    store::reject_ssh(&input.ssh)?;
     store::check_target(&input.target, Some(&input.password))?;
-    let mut session = db::connect(&input.target, &input.password).await?;
+    let ssh = match input.ssh {
+        Some(ssh) => {
+            store::check_ssh(&ssh)?;
+            let secret = ssh.secret().ok_or_else(store::secret_required)?;
+            Some(SshParams { host: ssh.host, port: ssh.port, username: ssh.username, secret, fingerprint: None })
+        }
+        None => None,
+    };
+    let mut session = db::connect(&input.target, &input.password, ssh.as_ref()).await?;
     Ok(Connected { version: session.ping().await? })
 }
 
 #[tauri::command]
 pub async fn test_saved_connection(store: State<'_, Store>, id: String) -> Result<Connected, AppError> {
     let saved = store.get(&id)?;
-    let mut session = db::connect(&saved.target, &store.password(&id)?).await?;
+    let mut session = connect_saved(&store, &id, &saved.target).await?;
     Ok(Connected { version: session.ping().await? })
 }
 

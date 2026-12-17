@@ -1,4 +1,4 @@
-import type { AiAnswer, AiLanguage, AiModel, AiRequest, AiSettings, AiTarget, BrowseResult, ColumnInfo, ConstraintInfo, Connection, ConnectionInput, ForeignKeyRef, HistoryEntry, IndexInfo, QueryResult, RoutineInfo, SchemaModel, RowChange, RowFilter, SavedQuery, TriggerInfo, TableInfo, User } from './types';
+import type { AiAnswer, AiLanguage, AiModel, AiRequest, AiSettings, AiTarget, BrowseResult, ColumnInfo, ConstraintInfo, Connection, ConnectionInput, ForeignKeyRef, HistoryEntry, IndexInfo, QueryResult, RoutineInfo, SchemaModel, RowChange, RowFilter, SavedQuery, TriggerInfo, TableInfo } from './types';
 
 import { invoke } from '@tauri-apps/api/core';
 
@@ -15,29 +15,6 @@ export class ApiError extends Error {
   }
 }
 
-// The CSRF token lives only in memory: it is never written to localStorage/sessionStorage.
-let csrfToken: string | null = null;
-let onUnauthenticated: (() => void) | null = null;
-
-export function setCsrfToken(token: string | null) {
-  csrfToken = token;
-}
-export function setUnauthenticatedHandler(fn: (() => void) | null) {
-  onUnauthenticated = fn;
-}
-
-// Temporary: there is no backend yet. These answers let the UI render; each one is replaced by a Rust command.
-const STUBS: Record<string, unknown> = {
-  'GET /auth/me': { user: { id: 1, username: 'local', role: 'admin' }, csrfToken: '' },
-  'GET /ai/settings': { settings: null },
-};
-
-async function request<T>(method: string, path: string, _body?: unknown, _signal?: AbortSignal): Promise<T> {
-  const stub = STUBS[`${method} ${path}`];
-  if (stub !== undefined) return structuredClone(stub) as T;
-  throw new ApiError(501, 'not_implemented', 'This feature is not available in the desktop app yet.');
-}
-
 /** Calls a Rust command; its failures become the same ApiError the UI already handles. */
 async function command<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -49,46 +26,29 @@ async function command<T>(name: string, args?: Record<string, unknown>): Promise
   }
 }
 
-interface SessionInfo {
-  user: User;
-  csrfToken: string;
+/** Runs a command that `signal` can stop. */
+async function cancellable<T>(signal: AbortSignal | undefined, run: (queryId: string) => Promise<T>): Promise<T> {
+  const queryId = crypto.randomUUID();
+  const cancel = () => void command('cancel_query', { queryId });
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    return await run(queryId);
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+  }
 }
 
 export const api = {
-  async me(): Promise<User> {
-    const s = await request<SessionInfo>('GET', '/auth/me');
-    csrfToken = s.csrfToken;
-    return s.user;
-  },
-  async login(username: string, password: string, code?: string): Promise<User> {
-    const s = await request<SessionInfo>('POST', '/auth/login', { username, password, code });
-    csrfToken = s.csrfToken;
-    return s.user;
-  },
-  async logout(): Promise<void> {
-    try {
-      await request('POST', '/auth/logout');
-    } finally {
-      csrfToken = null;
-    }
-  },
-  changePassword: (currentPassword: string, newPassword: string) =>
-    request<{ ok: true }>('POST', '/auth/change-password', { currentPassword, newPassword }),
-
-  twoFactorStatus: () => request<{ enabled: boolean; recoveryCodesLeft: number }>('GET', '/auth/2fa'),
-  setupTwoFactor: (password: string) => request<{ secret: string; uri: string }>('POST', '/auth/2fa/setup', { password }),
-  enableTwoFactor: (code: string) => request<{ recoveryCodes: string[] }>('POST', '/auth/2fa/enable', { code }).then((r) => r.recoveryCodes),
-  disableTwoFactor: (password: string, code: string) => request<{ ok: true }>('POST', '/auth/2fa/disable', { password, code }),
-
-  getAiSettings: () => request<{ settings: AiSettings | null }>('GET', '/ai/settings').then((r) => r.settings),
-  saveAiSettings: (input: AiTarget & { model: string }) =>
-    request<{ settings: AiSettings }>('PUT', '/ai/settings', input).then((r) => r.settings),
-  deleteAiSettings: () => request<{ ok: true }>('DELETE', '/ai/settings'),
-  listAiModels: (input: AiTarget) => request<{ models: AiModel[] }>('POST', '/ai/models', input).then((r) => r.models),
+  getAiSettings: () => command<AiSettings | null>('get_ai_settings'),
+  saveAiSettings: (input: AiTarget & { model: string }) => command<AiSettings>('save_ai_settings', { input, model: input.model }),
+  deleteAiSettings: () => command<void>('delete_ai_settings'),
+  listAiModels: (input: AiTarget) => command<AiModel[]>('list_ai_models', { input }),
   /** Only asks for SQL or an explanation; nothing is run. */
   previewAi: (id: string, body: AiRequest & { language: AiLanguage; mask: boolean; schema?: string }) =>
-    request<{ sent: string }>('POST', `/connections/${id}/ai`, { ...body, preview: true }).then((r) => r.sent),
-  askAi: (id: string, body: AiRequest & { language: AiLanguage; mask: boolean; schema?: string }, signal?: AbortSignal) => request<AiAnswer>('POST', `/connections/${id}/ai`, body, signal),
+    command<{ sent: string }>('ask_ai', { id, queryId: crypto.randomUUID(), request: { ...body, preview: true } }).then((r) => r.sent),
+  askAi: (id: string, body: AiRequest & { language: AiLanguage; mask: boolean; schema?: string }, signal?: AbortSignal) =>
+    cancellable(signal, (queryId) => command<AiAnswer>('ask_ai', { id, queryId, request: body })),
 
   listConnections: () => command<Connection[]>('list_connections'),
   createConnection: (input: ConnectionInput) => command<Connection>('create_connection', { input }),
@@ -109,26 +69,16 @@ export const api = {
     command<{ columns: ColumnInfo[]; indexes: IndexInfo[] }>('describe_table', { id, schema, table }),
 
   /** Aborting `signal` also cancels the statement on the database server. */
-  runQuery: async (id: string, body: { sql: string; maxRows?: number; confirmed?: boolean; schema?: string; params?: Record<string, string | null> }, signal?: AbortSignal) => {
-    const queryId = crypto.randomUUID();
-    const cancel = () => void command('cancel_query', { queryId });
-    signal?.throwIfAborted();
-    signal?.addEventListener('abort', cancel, { once: true });
-    try {
-      return await command<QueryResult>('run_query', { id, queryId, request: body });
-    } finally {
-      signal?.removeEventListener('abort', cancel);
-    }
-  },
+  runQuery: (id: string, body: { sql: string; maxRows?: number; confirmed?: boolean; schema?: string; params?: Record<string, string | null> }, signal?: AbortSignal) =>
+    cancellable(signal, (queryId) => command<QueryResult>('run_query', { id, queryId, request: body })),
 
-  listHistory: (id: string) => request<{ history: HistoryEntry[] }>('GET', `/connections/${id}/history`).then((r) => r.history),
-  deleteHistoryEntry: (id: string, entryId: number) => request<{ ok: true }>('DELETE', `/connections/${id}/history/${entryId}`),
-  clearHistory: (id: string) => request<{ ok: true }>('DELETE', `/connections/${id}/history`),
+  listHistory: (id: string) => command<HistoryEntry[]>('list_history', { id }),
+  deleteHistoryEntry: (id: string, entryId: number) => command<void>('delete_history_entry', { id, entryId }),
+  clearHistory: (id: string) => command<void>('clear_history', { id }),
 
-  listSaved: (id: string) => request<{ saved: SavedQuery[] }>('GET', `/connections/${id}/saved`).then((r) => r.saved),
-  createSaved: (id: string, body: { name: string; sql: string }) =>
-    request<{ saved: SavedQuery }>('POST', `/connections/${id}/saved`, body).then((r) => r.saved),
-  deleteSaved: (id: string, savedId: number) => request<{ ok: true }>('DELETE', `/connections/${id}/saved/${savedId}`),
+  listSaved: (id: string) => command<SavedQuery[]>('list_saved', { id }),
+  createSaved: (id: string, body: { name: string; sql: string }) => command<SavedQuery>('create_saved', { id, ...body }),
+  deleteSaved: (id: string, savedId: number) => command<void>('delete_saved', { id, savedId }),
 
   browseRows: (
     id: string,

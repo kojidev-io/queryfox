@@ -57,10 +57,7 @@ h1.title { font-size: 24px; }
 .side-head-actions { display: flex; align-items: center; gap: var(--space-1); }
 .side-title { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-secondary); }
 .side-foot { display: flex; flex: none; align-items: center; gap: var(--space-2); padding: var(--space-2); border-top: 1px solid var(--border-color); }
-.nav-user { all: unset; display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; cursor: pointer; font-size: 13px; border-radius: var(--radius-md); }
-.nav-user:focus-visible { outline: 2px solid var(--ui-primary-ring); }
 /* The account menu sits at the bottom edge, so it opens upwards; downwards it would stretch the page. */
-.side-foot [role="menu"] { top: auto; bottom: calc(100% + var(--space-1)); }
 .saved-group { margin: var(--space-3) var(--space-2) var(--space-1); font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .saved-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: 13px; cursor: pointer; }
 .saved-item:hover { background: var(--bg-subtle); }
