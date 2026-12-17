@@ -8,7 +8,7 @@ pub trait Secrets: Send + Sync {
     fn delete(&self, id: &str) -> Result<(), AppError>;
 }
 
-/// Windows Credential Manager.
+/// Windows Credential Manager, or the Secret Service (GNOME Keyring, KWallet) on Linux.
 pub struct OsSecrets;
 
 const SERVICE: &str = "cloud.kojidev.queryfox";
@@ -22,7 +22,7 @@ fn failed(e: keyring::Error) -> AppError {
     AppError::new(
         500,
         "credentials_unreadable",
-        "Could not access the password in Windows Credential Manager. Edit the connection and enter it again.",
+        "Could not access the password in the system's credential store. Edit the connection and enter it again.",
     )
 }
 

@@ -24,7 +24,7 @@ log = "0.4"
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-log = "2"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
-keyring = { version = "3", features = ["windows-native"] }
+keyring = { version = "3", features = ["windows-native", "sync-secret-service", "crypto-rust"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "sync", "time"] }
 tokio-postgres = "0.7.19"
