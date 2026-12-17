@@ -159,7 +159,7 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose: () => void; on
               setModels([]);
             }}
             placeholder={keepsKey ? `Saved${saved?.keyHint ? ` (ends in ${saved.keyHint})` : ''}. Type to replace it.` : ''}
-            helperText="Stored encrypted on the server and never shown again."
+            helperText="Stored in Windows Credential Manager and never shown again."
             maxLength={500}
           />
           <div className="ai-model-row">

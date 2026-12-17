@@ -1,6 +1,8 @@
 //! Saved connections, in a SQLite file under the user's application data folder.
 
+mod ai;
 mod model;
+mod queries;
 pub mod secrets;
 
 use std::{
@@ -12,8 +14,14 @@ use std::{
 use rusqlite::{Connection as Sqlite, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
+pub use ai::{AiTarget, AiView};
 use model::check_labels;
-pub use model::{Engine, NewConnection, Patch, SavedConnection, SslMode, Target, check_target, reject_ssh};
+pub use model::{
+    Engine, NewConnection, Patch, SavedConnection, SshInput, SshParams, SshSecret, SslMode, Target, check_ssh, check_target,
+    secret_required,
+};
+use model::{SshAuth, SshView};
+pub use queries::{HistoryEntry, NewHistory, SavedQuery};
 use secrets::Secrets;
 
 use crate::error::AppError;
@@ -23,7 +31,10 @@ pub struct Store {
     secrets: Box<dyn Secrets>,
 }
 
-const COLUMNS: &str = "id, name, environment, engine, host, port, database, username, ssl_mode, read_only, created_at, updated_at";
+const COLUMNS: &str = "id, name, environment, engine, host, port, database, username, ssl_mode, read_only, created_at, updated_at, ssh_host, ssh_port, ssh_username, ssh_auth";
+
+/// Windows Credential Manager holds about 1,200 characters per entry; private keys are longer.
+const SECRET_CHUNK: usize = 1_000;
 
 /// The enums are stored under the same names they have in JSON.
 fn to_text<T: Serialize>(value: T) -> String {
@@ -50,7 +61,10 @@ fn from_row(row: &Row) -> rusqlite::Result<SavedConnection> {
             ssl_mode: from_text(row, 8)?,
             read_only: row.get(9)?,
         },
-        ssh: None,
+        ssh: match row.get::<_, Option<String>>(12)? {
+            Some(host) => Some(SshView { host, port: row.get(13)?, username: row.get(14)?, auth_method: from_text::<SshAuth>(row, 15)? }),
+            None => None,
+        },
         created_at: row.get(10)?,
         updated_at: row.get(11)?,
     })
@@ -80,8 +94,43 @@ impl Store {
                read_only INTEGER NOT NULL,
                created_at INTEGER NOT NULL,
                updated_at INTEGER NOT NULL
-             )",
+             );
+             CREATE TABLE IF NOT EXISTS query_history (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               connection_id TEXT NOT NULL,
+               sql TEXT NOT NULL,
+               command TEXT NOT NULL,
+               status TEXT NOT NULL,
+               duration_ms INTEGER NOT NULL,
+               row_count INTEGER,
+               created_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS saved_queries (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               connection_id TEXT NOT NULL,
+               name TEXT NOT NULL COLLATE NOCASE,
+               sql TEXT NOT NULL,
+               updated_at INTEGER NOT NULL,
+               UNIQUE (connection_id, name)
+             );
+             CREATE TABLE IF NOT EXISTS ai_settings (
+               id INTEGER PRIMARY KEY CHECK (id = 1),
+               provider TEXT NOT NULL,
+               base_url TEXT NOT NULL,
+               model TEXT NOT NULL,
+               has_key INTEGER NOT NULL,
+               updated_at INTEGER NOT NULL
+             );",
         )?;
+        // Columns added later; a data file from an earlier build lacks them.
+        for column in ["ssh_host TEXT", "ssh_port INTEGER", "ssh_username TEXT", "ssh_auth TEXT", "ssh_fingerprint TEXT"] {
+            let name = column.split(' ').next().unwrap_or_default();
+            let exists: bool =
+                db.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('connections') WHERE name = ?1", [name], |r| r.get(0))?;
+            if !exists {
+                db.execute_batch(&format!("ALTER TABLE connections ADD COLUMN {column}"))?;
+            }
+        }
         Ok(Self { db: Mutex::new(db), secrets })
     }
 
@@ -108,8 +157,58 @@ impl Store {
         self.secrets.get(id)
     }
 
+    /// Stored as numbered pieces, with their count under the key itself.
+    fn set_ssh_secret(&self, id: &str, secret: &SshSecret) -> Result<(), AppError> {
+        self.delete_ssh_secret(id)?;
+        let json: Vec<char> = serde_json::to_string(secret).unwrap_or_default().chars().collect();
+        let pieces = json.chunks(SECRET_CHUNK);
+        let count = pieces.len();
+        for (i, piece) in pieces.enumerate() {
+            self.secrets.set(&format!("{id}:ssh:{i}"), &piece.iter().collect::<String>())?;
+        }
+        self.secrets.set(&format!("{id}:ssh"), &count.to_string())
+    }
+
+    fn ssh_secret(&self, id: &str) -> Result<SshSecret, AppError> {
+        let count: usize = self.secrets.get(&format!("{id}:ssh"))?.parse().unwrap_or_default();
+        let mut json = String::new();
+        for i in 0..count {
+            json.push_str(&self.secrets.get(&format!("{id}:ssh:{i}"))?);
+        }
+        serde_json::from_str(&json)
+            .map_err(|_| AppError::new(500, "credentials_unreadable", "Edit the connection and enter the SSH secret again."))
+    }
+
+    fn delete_ssh_secret(&self, id: &str) -> Result<(), AppError> {
+        // Nothing to read means nothing was stored.
+        let count: usize = self.secrets.get(&format!("{id}:ssh")).ok().and_then(|c| c.parse().ok()).unwrap_or_default();
+        for i in 0..count {
+            self.secrets.delete(&format!("{id}:ssh:{i}"))?;
+        }
+        self.secrets.delete(&format!("{id}:ssh"))
+    }
+
+    /// What is needed to open the connection's tunnel, if it has one.
+    pub fn ssh_params(&self, id: &str) -> Result<Option<SshParams>, AppError> {
+        let Some(ssh) = self.get(id)?.ssh else { return Ok(None) };
+        let fingerprint = self.db().query_row("SELECT ssh_fingerprint FROM connections WHERE id = ?1", [id], |row| row.get(0))?;
+        Ok(Some(SshParams { host: ssh.host, port: ssh.port, username: ssh.username, secret: self.ssh_secret(id)?, fingerprint }))
+    }
+
+    /// Remembers the SSH server's host key, unless one is already remembered.
+    pub fn pin_fingerprint(&self, id: &str, fingerprint: &str) -> Result<(), AppError> {
+        self.db().execute("UPDATE connections SET ssh_fingerprint = ?2 WHERE id = ?1 AND ssh_fingerprint IS NULL", [id, fingerprint])?;
+        Ok(())
+    }
+
     pub fn create(&self, input: NewConnection) -> Result<SavedConnection, AppError> {
-        reject_ssh(&input.ssh)?;
+        let secret = match &input.ssh {
+            Some(ssh) => {
+                check_ssh(ssh)?;
+                Some(ssh.secret().ok_or_else(secret_required)?)
+            }
+            None => None,
+        };
         let name = input.name.trim().to_owned();
         check_labels(&name, &input.environment)?;
         check_target(&input.target, Some(&input.password))?;
@@ -119,7 +218,7 @@ impl Store {
             let mut db = self.db();
             let tx = db.transaction()?;
             tx.execute(
-                &format!("INSERT INTO connections ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?11)"),
+                &format!("INSERT INTO connections ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?11,?12,?13,?14,?15)"),
                 params![
                     id,
                     name,
@@ -131,9 +230,16 @@ impl Store {
                     t.username,
                     to_text(t.ssl_mode),
                     t.read_only,
-                    now()
+                    now(),
+                    input.ssh.as_ref().map(|s| &s.host),
+                    input.ssh.as_ref().map(|s| s.port),
+                    input.ssh.as_ref().map(|s| &s.username),
+                    input.ssh.as_ref().map(|s| to_text(s.auth_method))
                 ],
             )?;
+            if let Some(secret) = &secret {
+                self.set_ssh_secret(&id, secret)?;
+            }
             // Dropping the transaction on failure removes the row again.
             self.secrets.set(&id, &input.password)?;
             tx.commit()?;
@@ -142,12 +248,36 @@ impl Store {
     }
 
     pub fn update(&self, id: &str, patch: Patch) -> Result<SavedConnection, AppError> {
-        reject_ssh(&patch.ssh)?;
         let old = self.get(id)?;
         let t = &old.target;
         // Changing where the password is sent requires typing it again, so a stored one is never
         // handed to a different server.
-        let target_changed = patch.host.as_ref().is_some_and(|h| !h.eq_ignore_ascii_case(&t.host))
+        // None keeps the tunnel as it is, Some(None) removes it.
+        let mut secret = None;
+        let mut ssh_moved = false;
+        if let Some(next) = &patch.ssh {
+            match (next, &old.ssh) {
+                (Some(next), before) => {
+                    check_ssh(next)?;
+                    ssh_moved = before
+                        .as_ref()
+                        .is_none_or(|b| !b.host.eq_ignore_ascii_case(&next.host) || b.port != next.port || b.username != next.username);
+                    secret = next.secret();
+                    if secret.is_none() && (ssh_moved || before.as_ref().is_none_or(|b| b.auth_method != next.auth_method)) {
+                        return Err(secret_required());
+                    }
+                }
+                (None, before) => ssh_moved = before.is_some(),
+            }
+        }
+        let ssh = match &patch.ssh {
+            Some(next) => next.as_ref().map(SshInput::view),
+            None => old.ssh.clone(),
+        };
+        // Entering the SSH secret again trusts whatever key the server presents next.
+        let forget_fingerprint = secret.is_some() || ssh_moved;
+        let target_changed = ssh_moved
+            || patch.host.as_ref().is_some_and(|h| !h.eq_ignore_ascii_case(&t.host))
             || patch.port.is_some_and(|p| p != t.port)
             || patch.username.as_ref().is_some_and(|u| *u != t.username)
             || patch.engine.is_some_and(|e| e != t.engine);
@@ -172,7 +302,8 @@ impl Store {
             let tx = db.transaction()?;
             tx.execute(
                 "UPDATE connections SET name=?2, environment=?3, engine=?4, host=?5, port=?6, database=?7, username=?8,
-                   ssl_mode=?9, read_only=?10, updated_at=?11 WHERE id=?1",
+                   ssl_mode=?9, read_only=?10, updated_at=?11, ssh_host=?12, ssh_port=?13, ssh_username=?14, ssh_auth=?15,
+                   ssh_fingerprint=CASE WHEN ?16 THEN NULL ELSE ssh_fingerprint END WHERE id=?1",
                 params![
                     id,
                     name,
@@ -184,9 +315,19 @@ impl Store {
                     next.username,
                     to_text(next.ssl_mode),
                     next.read_only,
-                    now()
+                    now(),
+                    ssh.as_ref().map(|s| &s.host),
+                    ssh.as_ref().map(|s| s.port),
+                    ssh.as_ref().map(|s| &s.username),
+                    ssh.as_ref().map(|s| to_text(s.auth_method)),
+                    forget_fingerprint
                 ],
             )?;
+            match &secret {
+                Some(secret) => self.set_ssh_secret(id, secret)?,
+                None if ssh.is_none() => self.delete_ssh_secret(id)?,
+                None => {}
+            }
             if let Some(password) = &patch.password {
                 self.secrets.set(id, password)?;
             }
@@ -198,7 +339,13 @@ impl Store {
     pub fn delete(&self, id: &str) -> Result<(), AppError> {
         self.get(id)?;
         self.secrets.delete(id)?;
-        self.db().execute("DELETE FROM connections WHERE id = ?1", [id])?;
+        self.delete_ssh_secret(id)?;
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM query_history WHERE connection_id = ?1", [id])?;
+        tx.execute("DELETE FROM saved_queries WHERE connection_id = ?1", [id])?;
+        tx.execute("DELETE FROM connections WHERE id = ?1", [id])?;
+        tx.commit()?;
         Ok(())
     }
 }
@@ -276,6 +423,74 @@ mod tests {
             bad.target.host = host.into();
             assert_eq!(store.create(bad).unwrap_err().code, "invalid_input", "{host}");
         }
+    }
+
+    #[test]
+    fn keeps_history_and_saved_queries_per_connection() {
+        let (store, _) = store();
+        let id = store.create(input("Main")).unwrap().id;
+        let entry = || NewHistory { sql: "select 1", command: "SELECT", status: "ok", duration_ms: 3, row_count: Some(1) };
+        store.add_history(&id, entry()).unwrap();
+        store.add_history(&id, entry()).unwrap();
+        let newest = store.history(&id).unwrap()[0].id;
+        store.delete_history(&id, Some(newest)).unwrap();
+        assert_eq!(store.history(&id).unwrap().len(), 1);
+
+        store.create_saved(&id, " Users ", "select 1").unwrap();
+        assert_eq!(store.create_saved(&id, "users", "select 2").unwrap_err().code, "name_taken");
+        assert_eq!(store.saved_queries(&id).unwrap()[0].name, "Users");
+
+        store.delete(&id).unwrap();
+        assert!(store.history(&id).unwrap().is_empty());
+        assert!(store.saved_queries(&id).unwrap().is_empty());
+        store.add_history(&id, entry()).unwrap();
+        assert!(store.history(&id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keeps_ssh_secrets_apart_and_pins_the_host_key() {
+        let (store, secrets) = store();
+        let mut new = input("Main");
+        let key = "k".repeat(4_000);
+        new.ssh = Some(
+            serde_json::from_value(serde_json::json!({
+                "host": "bastion", "port": 22, "username": "me", "authMethod": "key", "privateKey": key
+            }))
+            .unwrap(),
+        );
+        let saved = store.create(new).unwrap();
+        assert!(!serde_json::to_string(&saved).unwrap().contains("kkkk"));
+        assert!(secrets.0.lock().unwrap().values().all(|v| v.len() <= SECRET_CHUNK));
+        assert_eq!(store.ssh_params(&saved.id).unwrap().unwrap().secret.private_key.unwrap(), key);
+
+        store.pin_fingerprint(&saved.id, "SHA256:a").unwrap();
+        store.pin_fingerprint(&saved.id, "SHA256:b").unwrap();
+        assert_eq!(store.ssh_params(&saved.id).unwrap().unwrap().fingerprint.as_deref(), Some("SHA256:a"));
+        store.update(&saved.id, Patch { name: Some("Other".into()), ..Patch::default() }).unwrap();
+        assert!(store.ssh_params(&saved.id).unwrap().unwrap().fingerprint.is_some());
+
+        // Removing the tunnel changes where the password goes.
+        let remove: Patch = serde_json::from_str(r#"{"ssh":null}"#).unwrap();
+        assert_eq!(store.update(&saved.id, remove).unwrap_err().code, "password_required_when_target_changes");
+        let remove: Patch = serde_json::from_str(r#"{"ssh":null,"password":"again"}"#).unwrap();
+        assert!(store.update(&saved.id, remove).unwrap().ssh.is_none());
+        assert_eq!(secrets.0.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_saved_ai_key_never_moves_to_another_address() {
+        let (store, _) = store();
+        let target = |url: &str, key: Option<&str>| -> AiTarget {
+            serde_json::from_value(serde_json::json!({ "provider": "openai", "baseUrl": url, "apiKey": key })).unwrap()
+        };
+        store.save_ai(&target("https://a.example/v1/", Some("sk-secret-123456")), "m").unwrap();
+        let view = store.ai_view().unwrap().unwrap();
+        assert_eq!((view.base_url.as_str(), view.key_hint.as_deref()), ("https://a.example/v1", Some("3456")));
+        assert!(!serde_json::to_string(&view).unwrap().contains("secret"));
+        assert_eq!(store.ai_target(&target("https://a.example/v1", None)).unwrap().api_key, "sk-secret-123456");
+        assert_eq!(store.ai_target(&target("https://b.example/v1", None)).err().unwrap().code, "api_key_required");
+        store.delete_ai().unwrap();
+        assert!(store.ai_view().unwrap().is_none());
     }
 
     #[test]

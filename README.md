@@ -2,32 +2,41 @@
   <img src="src/shared/logo.svg" alt="QueryFox logo" width="112">
 </p>
 
-<h1 align="center">QueryFox Desktop</h1>
+<h1 align="center">QueryFox</h1>
 
 A desktop database client for **PostgreSQL** and **MySQL**, built with Tauri: a Rust backend and a React interface. It is the desktop version of the self-hosted QueryFox web app.
 
-There is no server to run and no account to sign in to. Saved database passwords are kept in Windows Credential Manager and are never sent back to the interface.
+There is no server to run and no account to sign in to. Saved passwords and API keys are kept in Windows Credential Manager and are never sent back to the interface.
 
 > **Status:** in development (0.1), Windows only. Try it on non-critical data first.
 
 ## Features
 
 - Saved connections with TLS options, a read-only mode and development / staging / production labels
+- Connections through an SSH tunnel, signing in with a password or a private key
 - SQL editor with syntax highlighting, autocomplete, formatting and `:name` parameters
 - Confirmation before statements that change data, row and time limits, and cancel
+- Query history and saved queries
 - An editor for a whole connection or for a single schema
 - Explorer for schemas, tables and routines
 - Data grid with filtering and sorting, and editing on writable connections (the table needs a primary key)
 - Table structure, DDL and ER diagram views
+- Optional AI assistance: turn a question into SQL, explain a statement or fix one that failed
+- Windows installer (MSI, x64)
 
-### Not available yet
+## AI assistance
 
-Some of these are still visible in the interface and answer "not available".
+AI is off until you add a provider under **AI settings** (also in `Ctrl+K`). Use Claude, or any OpenAI-compatible server (OpenAI, Google Gemini, OpenRouter, a local Ollama). You bring your own API key; an API key is billed separately from a chat subscription. Answers are never run for you.
 
-- Query history and saved queries
-- SSH tunnel
-- AI assistance
-- Installer
+Sent to the provider: table and column names with their types and foreign keys, your question, the SQL you ask about, and database error messages with quoted values removed. Row data is never sent. With **Mask values** on (the default), text values, comments, numbers of four or more digits, and emails or quoted values in questions are replaced with stand-ins before sending and restored in the answer; **See what is sent** shows the exact text. Masking is pattern-based: a name typed into a question without quotes is not recognised. Table names alone can be sensitive: use a local model if they must not leave your network.
+
+## Roadmap
+
+Not in the web version either:
+
+- Run a script of several statements
+- Follow-up questions in the AI panel
+- CSV import
 
 ## Requirements
 
@@ -43,13 +52,13 @@ pnpm install
 pnpm tauri dev
 ```
 
-To build the executable without an installer:
+To build the installer:
 
 ```sh
-pnpm tauri build --debug --no-bundle
+pnpm tauri build
 ```
 
-The result is `src-tauri/target/debug/queryfox-desktop.exe`.
+The result is `src-tauri/target/release/bundle/msi/QueryFox_0.1.0_x64_en-US.msi`. It is 64-bit (x64) only and installs for all users, so it asks for administrator rights. The installer is not code-signed, so Windows SmartScreen warns before running it.
 
 ## Checks
 
@@ -71,22 +80,26 @@ src/                 React interface
   shared/            API client, common components, logo
 test/                interface tests
 src-tauri/src/
+  ai/                providers, prompts, value masking and schema context
   commands/          everything the interface is allowed to ask for
-  db/                drivers, query execution and metadata
+  db/                drivers, SSH tunnel, query execution and metadata
   sql/               working with SQL text, no database access
-  store/             saved connections and passwords
+  store/             saved connections, history, saved queries and secrets
 ```
 
 ## Where data is stored
 
 | What | Where |
 | --- | --- |
-| Saved connections | `%APPDATA%\cloud.kojidev.queryfox\queryfox.db` |
-| Database passwords | Windows Credential Manager, service `cloud.kojidev.queryfox` |
+| Connections, history, saved queries, AI settings | `%APPDATA%\cloud.kojidev.queryfox\queryfox.db` |
+| Database passwords, SSH secrets, AI API key | Windows Credential Manager, service `cloud.kojidev.queryfox` |
+
+Query history keeps the full text of your statements, including any values typed into them. You can clear it from the history dialog.
 
 ## Security
 
 - **TLS:** `verify-full` checks the certificate and the host name. `require` encrypts but does not verify the server, and `disable` does not encrypt.
+- **SSH:** the server's host key is remembered on the first connection, and a changed key is refused until you enter the SSH password or key again.
 - **Read-only mode:** statements that could write are rejected, and the database session is also set to read-only.
 - **One statement per run:** several statements in one request are rejected. A consequence is that MySQL `CREATE PROCEDURE` or trigger bodies containing `;` cannot be run yet.
 - **Schema editors** are a guard rail, not a permission system. Use database grants to enforce access.

@@ -7,28 +7,39 @@ use mysql_async::prelude::Queryable;
 use super::{
     Conn, Session,
     errors::{failure, mysql_error, postgres_error},
+    tunnel,
 };
 use crate::{
     error::AppError,
-    store::{Engine, SslMode, Target},
+    store::{Engine, SshParams, SslMode, Target},
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 
-pub async fn connect(target: &Target, password: &str) -> Result<Session, AppError> {
+pub async fn connect(target: &Target, password: &str, ssh: Option<&SshParams>) -> Result<Session, AppError> {
     let attempt = async {
-        match target.engine {
-            Engine::Postgres => connect_postgres(target, password).await,
-            Engine::Mysql => connect_mysql(target, password).await,
-        }
+        let tunnel = match ssh {
+            Some(ssh) => Some(tunnel::open(ssh, &target.host, target.port).await?),
+            None => None,
+        };
+        let local = tunnel.as_ref().map(|t| t.local_port);
+        let conn = match target.engine {
+            Engine::Postgres => connect_postgres(target, password, local).await?,
+            Engine::Mysql => connect_mysql(target, password, local).await?,
+        };
+        Ok::<_, AppError>((conn, tunnel))
     };
-    let conn = tokio::time::timeout(CONNECT_TIMEOUT, attempt).await.unwrap_or_else(|_| Err(failure("timeout")))?;
-    Ok(Session { conn, read_only: target.read_only, database: target.database.clone(), broken: false })
+    let (conn, tunnel) = tokio::time::timeout(CONNECT_TIMEOUT, attempt).await.unwrap_or_else(|_| Err(failure("timeout")))?;
+    Ok(Session { conn, read_only: target.read_only, database: target.database.clone(), broken: false, tunnel })
 }
 
-async fn connect_postgres(t: &Target, password: &str) -> Result<Conn, AppError> {
+/// `tunnel` is the local port to dial instead; TLS is still checked against the real host name.
+async fn connect_postgres(t: &Target, password: &str, tunnel: Option<u16>) -> Result<Conn, AppError> {
     let mut config = tokio_postgres::Config::new();
-    config.host(&t.host).port(t.port).user(&t.username).password(password).application_name("queryfox");
+    config.host(&t.host).port(tunnel.unwrap_or(t.port)).user(&t.username).password(password).application_name("queryfox");
+    if tunnel.is_some() {
+        config.hostaddr(std::net::Ipv4Addr::LOCALHOST.into());
+    }
     if !t.database.is_empty() {
         config.dbname(&t.database);
     }
@@ -57,14 +68,20 @@ async fn connect_postgres(t: &Target, password: &str) -> Result<Conn, AppError> 
     Ok(Conn::Postgres { client, tls: Some(tls) })
 }
 
-async fn connect_mysql(t: &Target, password: &str) -> Result<Conn, AppError> {
+async fn connect_mysql(t: &Target, password: &str, tunnel: Option<u16>) -> Result<Conn, AppError> {
     let unverified = t.ssl_mode == SslMode::Require;
     let ssl = (t.ssl_mode != SslMode::Disable).then(|| {
-        mysql_async::SslOpts::default().with_danger_accept_invalid_certs(unverified).with_danger_skip_domain_validation(unverified)
+        let ssl =
+            mysql_async::SslOpts::default().with_danger_accept_invalid_certs(unverified).with_danger_skip_domain_validation(unverified);
+        // Despite its name, this keeps verification on the real host while dialling the tunnel.
+        match tunnel {
+            Some(_) => ssl.with_danger_tls_hostname_override(Some(t.host.clone())),
+            None => ssl,
+        }
     });
     let options: mysql_async::Opts = mysql_async::OptsBuilder::default()
-        .ip_or_hostname(t.host.clone())
-        .tcp_port(t.port)
+        .ip_or_hostname(if tunnel.is_some() { "127.0.0.1".to_owned() } else { t.host.clone() })
+        .tcp_port(tunnel.unwrap_or(t.port))
         .user(Some(t.username.clone()))
         .pass(Some(password.to_owned()))
         .db_name((!t.database.is_empty()).then(|| t.database.clone()))
@@ -100,7 +117,7 @@ mod tests {
     #[test]
     fn reports_a_refused_connection_for_both_engines() {
         for engine in [Engine::Postgres, Engine::Mysql] {
-            let error = tauri::async_runtime::block_on(connect(&closed_port(engine), "p")).err().unwrap();
+            let error = tauri::async_runtime::block_on(connect(&closed_port(engine), "p", None)).err().unwrap();
             assert_eq!(error.code, "connection_refused", "{engine:?}");
         }
     }

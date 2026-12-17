@@ -5,6 +5,7 @@ mod connect;
 mod errors;
 pub mod meta;
 pub mod query;
+mod tunnel;
 pub mod values;
 
 use mysql_async::prelude::Queryable;
@@ -27,6 +28,8 @@ pub struct Session {
     pub database: String,
     /// Set when the connection can no longer be trusted; it is replaced on next use.
     pub broken: bool,
+    /// Kept open for as long as the session lives.
+    pub tunnel: Option<tunnel::Tunnel>,
 }
 
 impl Session {

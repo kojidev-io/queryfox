@@ -1,6 +1,6 @@
 //! The SQL editor: its safety checks, and cancelling.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Instant};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -15,7 +15,7 @@ use crate::{
     },
     error::AppError,
     sql::{self, BindError, Scope},
-    store::{Engine, Store},
+    store::{Engine, NewHistory, Store},
 };
 
 #[derive(Deserialize)]
@@ -102,11 +102,23 @@ async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest
     let session = session(&mut live)?;
     let max_rows = request.max_rows.unwrap_or(query::MAX_ROWS).clamp(1, query::MAX_ROWS);
     let run = query::Request { sql: &bound.sql, statement: &statement, schema: request.schema.as_deref(), max_rows, params: Vec::new() };
+    let started = Instant::now();
     let result = query::execute(session, run, stop).await;
     if let Err(e) = &result
         && e.status == 502
     {
         session.broken = true;
+    }
+    let (status, duration_ms, row_count) = match &result {
+        Ok(out) => ("ok", out.duration_ms, Some(out.affected_rows.unwrap_or(out.rows.len() as u64))),
+        Err(e) if e.details.get("kind").and_then(Value::as_str) == Some("cancelled") => ("cancelled", elapsed(started), None),
+        Err(_) => ("error", elapsed(started), None),
+    };
+    let command = if statement.keyword.is_empty() { "?" } else { &statement.keyword };
+    let entry = NewHistory { sql: &request.sql, command, status, duration_ms, row_count };
+    // A failure to remember the statement must not hide its result.
+    if let Err(e) = store.add_history(id, entry) {
+        log::error!("history: {}", e.message);
     }
     // The database counts from the bound text; the editor needs the position in the user's.
     result.map_err(|mut e| {
@@ -115,6 +127,10 @@ async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest
         }
         e
     })
+}
+
+fn elapsed(started: Instant) -> u64 {
+    started.elapsed().as_millis() as u64
 }
 
 async fn scope_of(session: &mut Session, engine: Engine, schema: &str) -> Result<Scope, AppError> {

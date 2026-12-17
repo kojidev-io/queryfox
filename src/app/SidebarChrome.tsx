@@ -1,9 +1,9 @@
-import { Avatar, Button, CommandPalette, DropdownMenu, Kbd, type CommandItem } from '@pradnyakuswara/ui';
+import { Button, CommandPalette, Kbd, type CommandItem } from '@pradnyakuswara/ui';
 import { useEffect, useState } from 'react';
 import type { Tab } from '../features/workspace/useTabs';
-import { api, type Connection, type SavedQuery, type User } from '../shared/api';
+import { api, type Connection, type SavedQuery } from '../shared/api';
 import {
-  BookmarkIcon, CloseIcon, DatabaseIcon, EditIcon, FunctionIcon, LockIcon, LogoutIcon, MoonIcon, PlugIcon, PlusIcon,
+  BookmarkIcon, CloseIcon, DatabaseIcon, EditIcon, FunctionIcon, MoonIcon, PlugIcon, PlusIcon,
   SearchIcon, SidebarIcon, SparkIcon, SunIcon, TableIcon, TerminalIcon, TrashIcon, UnplugIcon,
 } from '../shared/icons';
 import logoUrl from '../shared/logo.svg';
@@ -34,24 +34,12 @@ export function SidebarHeader({ onToggleSidebar, onSearch }: { onToggleSidebar: 
   );
 }
 
-export function SidebarFooter({ user, theme, onToggleTheme, onAiSettings, onChangePassword, onTwoFactor, onLogout }: { user: User; theme: Theme; onToggleTheme: () => void; onAiSettings: () => void; onChangePassword: () => void; onTwoFactor: () => void; onLogout: () => void }) {
+export function SidebarFooter({ theme, onToggleTheme, onAiSettings }: { theme: Theme; onToggleTheme: () => void; onAiSettings: () => void }) {
   return (
     <div className="side-foot">
-      <DropdownMenu
-        items={[
-          { label: `${user.username} (${user.role})`, disabled: true },
-          { separator: true },
-          { label: 'AI settings', icon: <SparkIcon />, onSelect: onAiSettings },
-          { label: 'Change password', icon: <LockIcon />, onSelect: onChangePassword },
-          { label: 'Two-factor authentication', icon: <LockIcon />, onSelect: onTwoFactor },
-          { label: 'Sign out', icon: <LogoutIcon />, onSelect: onLogout },
-        ]}
-      >
-        <button type="button" className="nav-user" aria-label={`Account: ${user.username}`}>
-          <Avatar size="sm" name={user.username} />
-          <span className="node-name">{user.username}</span>
-        </button>
-      </DropdownMenu>
+      <Button variant="ghost" size="sm" onClick={onAiSettings}>
+        <SparkIcon /> AI settings
+      </Button>
       <span className="grow" />
       <Button variant="ghost" size="sm" aria-label={themeLabel(theme)} title={themeLabel(theme)} onClick={onToggleTheme}>
         {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
@@ -82,9 +70,6 @@ interface PaletteProps {
   onEdit: (c: Connection) => void;
   onDelete: (c: Connection) => void;
   onAiSettings: () => void;
-  onChangePassword: () => void;
-  onTwoFactor: () => void;
-  onLogout: () => void;
 }
 
 /** Saved statements of every connection, fetched each time the palette opens. */
@@ -162,10 +147,7 @@ export function Commands(props: PaletteProps) {
     { id: 'show-saved', group: 'View', label: 'Show saved queries', icon: <BookmarkIcon />, onSelect: () => props.onShowSection('queries') },
     { id: 'sidebar', group: 'View', label: sidebarOpen ? 'Hide sidebar' : 'Show sidebar', icon: <SidebarIcon />, shortcut: ['Ctrl', 'B'], onSelect: props.onToggleSidebar },
     { id: 'theme', group: 'View', label: themeLabel(theme), icon: theme === 'dark' ? <SunIcon /> : <MoonIcon />, onSelect: props.onToggleTheme },
-    { id: 'ai', group: 'Account', label: 'AI settings', icon: <SparkIcon />, keywords: ['api key', 'model', 'claude', 'openai'], onSelect: props.onAiSettings },
-    { id: 'password', group: 'Account', label: 'Change password', icon: <LockIcon />, onSelect: props.onChangePassword },
-    { id: '2fa', group: 'Account', label: 'Two-factor authentication', icon: <LockIcon />, keywords: ['2fa', 'totp', 'authenticator'], onSelect: props.onTwoFactor },
-    { id: 'logout', group: 'Account', label: 'Sign out', icon: <LogoutIcon />, onSelect: props.onLogout },
+    { id: 'ai', group: 'Actions', label: 'AI settings', icon: <SparkIcon />, keywords: ['api key', 'model', 'claude', 'openai'], onSelect: props.onAiSettings },
   ];
 
   return (
