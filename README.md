@@ -13,9 +13,11 @@ There is no server to run and no account to sign in to. Saved passwords and API 
 ## Download
 
 1. Open the [latest release](https://github.com/kojidev-io/queryfox-desktop/releases/latest).
-2. Download one `.msi` file and run it: `x64` for 64-bit Windows (almost every PC), `x86` for 32-bit Windows.
+2. Download one file and run it: `x64` for 64-bit Windows (almost every PC), `x86` for 32-bit Windows.
+   - `-setup.exe` installs for your own account and needs no administrator rights.
+   - `.msi` installs for the whole computer (for IT deployment) and needs administrator rights.
 
-It needs Windows 10 or 11 and administrator rights. The installer is not code-signed yet: if Windows SmartScreen appears, choose **More info**, then **Run anyway**.
+Install only one of the two; uninstall the other first. It needs Windows 10 or 11. The installer is not code-signed yet: if Windows SmartScreen appears, choose **More info**, then **Run anyway**.
 
 ## Features
 
@@ -29,7 +31,7 @@ It needs Windows 10 or 11 and administrator rights. The installer is not code-si
 - Data grid with filtering and sorting, and editing on writable connections (the table needs a primary key)
 - Table structure, DDL and ER diagram views
 - Optional AI assistance: turn a question into SQL, explain a statement or fix one that failed
-- Windows installer (MSI, 64-bit and 32-bit)
+- Windows installers (setup `.exe` and MSI, 64-bit and 32-bit)
 
 ## AI assistance
 
@@ -81,13 +83,13 @@ pnpm install
 pnpm tauri dev
 ```
 
-To build the installer:
+To build the installers:
 
 ```sh
 pnpm tauri build
 ```
 
-The result is `src-tauri/target/release/bundle/msi/QueryFox_0.1.1_x64_en-US.msi`. For the 32-bit installer, run `rustup target add i686-pc-windows-msvc` once, then `pnpm tauri build --target i686-pc-windows-msvc`; it lands under `src-tauri/target/i686-pc-windows-msvc/`. Pushing a `v*` tag builds both on GitHub Actions and attaches them to a draft release.
+The results are in `src-tauri/target/release/bundle/`, under `msi/` and `nsis/`. For 32-bit installers, run `rustup target add i686-pc-windows-msvc` once, then `pnpm tauri build --target i686-pc-windows-msvc`; they land under `src-tauri/target/i686-pc-windows-msvc/`. Pushing a `v*` tag builds both on GitHub Actions and attaches them to a draft release.
 
 ### Checks
 
