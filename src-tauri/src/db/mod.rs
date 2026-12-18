@@ -3,6 +3,8 @@
 mod cancel;
 mod connect;
 mod errors;
+#[cfg(test)]
+mod live_tests;
 pub mod meta;
 pub mod query;
 mod tunnel;
