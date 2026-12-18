@@ -10,6 +10,18 @@ There is no server to run and no account to sign in to. Saved passwords and API 
 
 > **Status:** in development (0.1), Windows and Linux. Try it on non-critical data first.
 
+<p align="center">
+  <img src="docs/screenshots/query-editor.png" alt="SQL editor with ten open connections labelled development, staging and production, and a query result">
+</p>
+
+| Table data | ER diagram |
+| --- | --- |
+| ![Rows of an orders table with filters and export](docs/screenshots/table-data.png) | ![ER diagram of six related tables](docs/screenshots/er-diagram.png) |
+
+<p align="center">
+  <img src="docs/screenshots/dark-mode.png" alt="The SQL editor in the dark theme">
+</p>
+
 ## Download
 
 1. Open the [latest release](https://github.com/kojidev-io/queryfox-desktop/releases/latest).
@@ -40,6 +52,8 @@ Saving passwords needs a running Secret Service provider such as GNOME Keyring o
 - SQL editor with syntax highlighting, autocomplete, formatting and `:name` parameters
 - Confirmation before statements that change data, row and time limits, and cancel
 - Query history and saved queries
+- Interface scale with `Ctrl` `+`, `-` and `0`
+- Export results as CSV, JSON or SQL `INSERT` statements to a file you choose
 - An editor for a whole connection or for a single schema
 - Explorer for schemas, tables and routines
 - Data grid with filtering and sorting, and editing on writable connections (the table needs a primary key)
@@ -48,6 +62,8 @@ Saving passwords needs a running Secret Service provider such as GNOME Keyring o
 - Windows installers (setup `.exe` and MSI, 64-bit and 32-bit) and Linux packages (AppImage, `.deb` and `.rpm`, 64-bit)
 
 ## AI assistance
+
+![The AI assistant beside the SQL editor: a question, the suggested statement and the rows it returned](docs/screenshots/ai-assistant.png)
 
 AI is off until you add a provider under **AI settings** (also in `Ctrl+K`). Use Claude, or any OpenAI-compatible server (OpenAI, Google Gemini, OpenRouter, a local Ollama). You bring your own API key; an API key is billed separately from a chat subscription. Answers are never run for you.
 
@@ -77,7 +93,7 @@ Query history keeps the full text of your statements, including any values typed
 - **Read-only mode:** statements that could write are rejected, and the database session is also set to read-only.
 - **One statement per run:** several statements in one request are rejected. A consequence is that MySQL `CREATE PROCEDURE` or trigger bodies containing `;` cannot be run yet.
 - **Schema editors** are a guard rail, not a permission system. Use database grants to enforce access.
-- **Limits:** a query returns at most 1,000 rows and is stopped after 30 seconds.
+- **Limits:** by default a query returns at most 1,000 rows and is stopped after 30 seconds. Both can be changed under **Query limits**, up to 100,000 rows and 600 seconds; a result also stops at about 20 MB.
 
 ## Build from source
 
@@ -85,7 +101,7 @@ For development only. To use the app, [download a release](#download).
 
 ### Requirements
 
-- [Rust](https://rustup.rs) 1.92 or newer
+- [Rust](https://rustup.rs) 1.94 or newer
 - [Node.js](https://nodejs.org) and [pnpm](https://pnpm.io) 12
 
 On Windows:
