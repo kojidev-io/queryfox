@@ -15,6 +15,8 @@ import { applyTheme, type Theme } from './theme';
 import { Commands, SidebarFooter, SidebarHeader } from './SidebarChrome';
 import { AiSettingsDialog } from '../features/ai/AiSettingsDialog';
 import { QueryLimitsDialog } from '../features/query/QueryLimitsDialog';
+import { UpdatePrompt } from './UpdatePrompt';
+import { useUpdate } from './useUpdate';
 import { useSidebarOpen } from './useSidebarOpen';
 import { SIDEBAR_MAX, SIDEBAR_MIN, useSidebarWidth } from './useSidebarWidth';
 
@@ -37,6 +39,7 @@ export function Shell() {
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
+  const updater = useUpdate();
   const [sideTab, setSideTab] = useState<'connections' | 'queries'>('connections');
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ editing: Connection | null } | null>(null);
@@ -183,6 +186,7 @@ export function Shell() {
         onAiSettings={() => setAiSettingsOpen(true)}
         onQueryLimits={() => setLimitsOpen(true)}
         onToggleSidebar={toggleSidebar}
+        onCheckUpdate={updater.checkNow}
         onToggleTheme={toggleTheme}
         onNewConnection={() => setDialog({ editing: null })}
         onQuery={openQuery}
@@ -391,6 +395,7 @@ export function Shell() {
 
       {aiSettingsOpen && <AiSettingsDialog onClose={() => setAiSettingsOpen(false)} />}
       {limitsOpen && <QueryLimitsDialog onClose={() => setLimitsOpen(false)} />}
+      {updater.update && <UpdatePrompt update={updater.update} onClose={updater.dismiss} />}
 
       {dialog && (
         <ConnectionDialog

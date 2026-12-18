@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "QueryFox",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "identifier": "cloud.kojidev.queryfox",
   "build": {
     "frontendDist": "../dist",
@@ -23,9 +23,16 @@
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
-      "dangerousDisableAssetCspModification": [
-        "style-src"
-      ]
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYwQUI1OTlGNjU5OUU4MDEKUldRQjZKbGxuMW1yOER3OGdMYmFJNGRVc09wd3h4cTVlWE5IQ3pTQnlsbmMyMWVoS0dXRnNxdW4K",
+      "endpoints": [
+        "https://github.com/kojidev-io/queryfox/releases/latest/download/latest.json"
+      ],
+      "windows": { "installMode": "passive" }
     }
   },
   "bundle": {
