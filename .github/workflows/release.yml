@@ -15,6 +15,11 @@ jobs:
     outputs:
       id: ${{ steps.release.outputs.id }}
     steps:
+      - uses: actions/checkout@v4
+      # Before anything is created: a wrong version or a missing key would ship a broken update.
+      - run: node scripts/check-release.mjs "$TAG"
+        env:
+          TAG: ${{ github.ref_name }}
       - id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -29,6 +34,8 @@ jobs:
     runs-on: windows-latest
     strategy:
       fail-fast: false
+      # One at a time: every build adds its platform to the same latest.json.
+      max-parallel: 1
       matrix:
         target: [x86_64-pc-windows-msvc, i686-pc-windows-msvc]
     steps:
@@ -49,12 +56,15 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          updaterJsonPreferNsis: true
           releaseId: ${{ needs.draft.outputs.id }}
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
 
   linux:
-    needs: draft
+    needs: [draft, windows]
     # The oldest supported runner, so the packages also run on older glibc.
     runs-on: ubuntu-22.04
     steps:
@@ -77,5 +87,9 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          updaterJsonPreferNsis: true
           releaseId: ${{ needs.draft.outputs.id }}
+          args: --config src-tauri/tauri.release.conf.json

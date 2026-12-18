@@ -74,6 +74,7 @@ interface PaletteProps {
   onDelete: (c: Connection) => void;
   onAiSettings: () => void;
   onQueryLimits: () => void;
+  onCheckUpdate: () => void;
 }
 
 /** Saved statements of every connection, fetched each time the palette opens. */
@@ -151,6 +152,7 @@ export function Commands(props: PaletteProps) {
     { id: 'show-saved', group: 'View', label: 'Show saved queries', icon: <BookmarkIcon />, onSelect: () => props.onShowSection('queries') },
     { id: 'sidebar', group: 'View', label: sidebarOpen ? 'Hide sidebar' : 'Show sidebar', icon: <SidebarIcon />, shortcut: ['Ctrl', 'B'], onSelect: props.onToggleSidebar },
     { id: 'theme', group: 'View', label: themeLabel(theme), icon: theme === 'dark' ? <SunIcon /> : <MoonIcon />, onSelect: props.onToggleTheme },
+    { id: 'update', group: 'Actions', label: 'Check for updates', icon: <SparkIcon />, keywords: ['version', 'upgrade'], onSelect: props.onCheckUpdate },
     { id: 'limits', group: 'Actions', label: 'Query limits', icon: <SlidersIcon />, keywords: ['timeout', 'rows', 'settings'], onSelect: props.onQueryLimits },
     { id: 'ai', group: 'Actions', label: 'AI settings', icon: <SparkIcon />, keywords: ['api key', 'model', 'claude', 'openai'], onSelect: props.onAiSettings },
   ];
