@@ -68,7 +68,14 @@ pub async fn browse_rows(
     };
     let plan = edit::plan_browse(target.engine, &request.schema, &request.table, &columns, &browse)?;
     let statement = sql::classify(&plan.sql, target.engine);
-    let run = query::Request { sql: &plan.sql, statement: &statement, schema: None, max_rows: limit + 1, params: plan.params };
+    let run = query::Request {
+        sql: &plan.sql,
+        statement: &statement,
+        schema: None,
+        max_rows: limit + 1,
+        timeout: store.query_limits()?.timeout(),
+        params: plan.params,
+    };
     let mut result = query::execute(session, run, &Notify::new()).await?;
     let has_more = result.truncated || result.rows.len() > limit;
     result.rows.truncate(limit);
@@ -112,7 +119,7 @@ pub async fn apply_changes(
     let session = session(&mut live)?;
     let columns = columns_of(session, &schema, &table).await?;
     let plan = edit::plan_changes(target.engine, &schema, &table, &columns, &changes)?;
-    let result = query::apply(session, &plan).await;
+    let result = query::apply(session, &plan, store.query_limits()?.timeout()).await;
     if result.as_ref().is_err_and(|e| e.status == 502) {
         session.broken = true;
     }

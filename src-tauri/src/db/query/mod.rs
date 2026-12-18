@@ -19,11 +19,10 @@ pub use apply::apply;
 use super::{Canceller, Session, values};
 use crate::{error::AppError, sql::Statement, store::Engine};
 
+/// Most rows of one grid page; the editor's cap is a setting.
 pub const MAX_ROWS: usize = 1_000;
 
 const MAX_RESULT_BYTES: usize = 20 * 1024 * 1024;
-
-const TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +88,7 @@ pub struct Request<'a> {
     pub statement: &'a Statement,
     pub schema: Option<&'a str>,
     pub max_rows: usize,
+    pub timeout: Duration,
     /// Values of "?" markers, MySQL only.
     pub params: Vec<String>,
 }

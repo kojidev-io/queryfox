@@ -1,4 +1,4 @@
-import type { AiAnswer, AiLanguage, AiModel, AiRequest, AiSettings, AiTarget, BrowseResult, ColumnInfo, ConstraintInfo, Connection, ConnectionInput, ForeignKeyRef, HistoryEntry, IndexInfo, QueryResult, RoutineInfo, SchemaModel, RowChange, RowFilter, SavedQuery, TriggerInfo, TableInfo } from './types';
+import type { AiAnswer, AiLanguage, AiModel, AiRequest, AiSettings, AiTarget, BrowseResult, ColumnInfo, ConstraintInfo, Connection, ConnectionInput, ForeignKeyRef, HistoryEntry, IndexInfo, QueryLimits, QueryResult, RoutineInfo, SchemaModel, RowChange, RowFilter, SavedQuery, TriggerInfo, TableInfo } from './types';
 
 import { invoke } from '@tauri-apps/api/core';
 
@@ -49,6 +49,11 @@ export const api = {
     command<{ sent: string }>('ask_ai', { id, queryId: crypto.randomUUID(), request: { ...body, preview: true } }).then((r) => r.sent),
   askAi: (id: string, body: AiRequest & { language: AiLanguage; mask: boolean; schema?: string }, signal?: AbortSignal) =>
     cancellable(signal, (queryId) => command<AiAnswer>('ask_ai', { id, queryId, request: body })),
+
+  /** Opens the system's "Save as" dialog; false when the user closes it. */
+  saveFile: (name: string, content: string) => command<boolean>('save_file', { name, content }),
+  getQueryLimits: () => command<QueryLimits>('get_query_limits'),
+  saveQueryLimits: (limits: QueryLimits) => command<void>('save_query_limits', { limits }),
 
   listConnections: () => command<Connection[]>('list_connections'),
   createConnection: (input: ConnectionInput) => command<Connection>('create_connection', { input }),

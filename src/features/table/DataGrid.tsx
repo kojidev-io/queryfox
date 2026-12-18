@@ -4,7 +4,8 @@ import { api, ApiError, type BrowseResult, type CellValue, type ColumnInfo, type
 import { fitColumns } from '../../shared/fit-columns';
 import { useAsync } from '../../shared/hooks';
 import { PlusIcon, RefreshIcon, TrashIcon } from '../../shared/icons';
-import { downloadText, exportFileName, toCsv, toJson } from '../query/export';
+import { exportFileName, toCsv, toJson } from '../query/export';
+import { useSaveText } from '../query/useSaveText';
 import { toSqlInsert } from '../query/sql-export';
 import type { Jump } from '../workspace/useTabs';
 import { GridArea, SelectableCell } from '../grid/GridArea';
@@ -45,6 +46,7 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
   const [query, setQuery] = useState<{ offset: number; filters: RowFilter[]; sort: Sort }>({ offset: 0, filters: jump?.filters ?? [], sort: undefined });
   const { offset, filters, sort } = query;
   const [state, reload] = useAsync(() => api.browseRows(connection.id, schema, table, offset, PAGE, { filters, sort }), [connection.id, schema, table, query]);
+  const saveText = useSaveText();
   const [edits, setEdits] = useState<Edits>({});
   const [deleted, setDeleted] = useState<Set<number>>(new Set());
   const [inserts, setInserts] = useState<Array<Record<string, CellValue>>>([]);
@@ -97,7 +99,7 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
   }
   const data = state.data;
 
-  const exportAs = (ext: 'csv' | 'json' | 'sql', mime: string, content: string) => downloadText(exportFileName(table, ext), mime, content);
+  const exportAs = (ext: 'csv' | 'json' | 'sql', content: string) => saveText(exportFileName(table, ext), content);
   // Header clicks cycle ascending, descending, unsorted.
   const toggleSort = (column: string) =>
     setQuery((q) => ({ ...q, offset: 0, sort: q.sort?.column !== column ? { column, dir: 'asc' } : q.sort.dir === 'asc' ? { column, dir: 'desc' } : undefined }));
@@ -124,9 +126,9 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
         <DropdownMenu
           align="end"
           items={[
-            { label: 'CSV (this page)', onSelect: () => exportAs('csv', 'text/csv', toCsv(data)) },
-            { label: 'JSON (this page)', onSelect: () => exportAs('json', 'application/json', toJson(data)) },
-            { label: 'SQL inserts (this page)', onSelect: () => exportAs('sql', 'application/sql', toSqlInsert(connection.engine, [schema, table], data.columns, data.rows)) },
+            { label: 'CSV (this page)', onSelect: () => exportAs('csv', toCsv(data)) },
+            { label: 'JSON (this page)', onSelect: () => exportAs('json', toJson(data)) },
+            { label: 'SQL inserts (this page)', onSelect: () => exportAs('sql', toSqlInsert(connection.engine, [schema, table], data.columns, data.rows)) },
           ]}
         >
           <Button variant="outline" size="sm" disabled={data.rows.length === 0}>

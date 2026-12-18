@@ -1,6 +1,7 @@
 //! Saved connections, in a SQLite file under the user's application data folder.
 
 mod ai;
+mod limits;
 mod model;
 mod queries;
 pub mod secrets;
@@ -15,6 +16,7 @@ use rusqlite::{Connection as Sqlite, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 pub use ai::{AiTarget, AiView};
+pub use limits::QueryLimits;
 use model::check_labels;
 pub use model::{
     Engine, NewConnection, Patch, SavedConnection, SshInput, SshParams, SshSecret, SslMode, Target, check_ssh, check_target,
@@ -120,6 +122,11 @@ impl Store {
                model TEXT NOT NULL,
                has_key INTEGER NOT NULL,
                updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS query_limits (
+               id INTEGER PRIMARY KEY CHECK (id = 1),
+               timeout_seconds INTEGER NOT NULL,
+               max_rows INTEGER NOT NULL
              );",
         )?;
         // Columns added later; a data file from an earlier build lacks them.

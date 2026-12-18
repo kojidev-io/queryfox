@@ -3,9 +3,11 @@
 pub mod ai;
 pub mod connections;
 pub mod explorer;
+pub mod files;
 pub mod library;
 pub mod query;
 pub mod rows;
+pub mod settings;
 
 use std::{
     collections::HashMap,

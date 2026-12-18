@@ -186,3 +186,8 @@ export interface SchemaModel {
   foreignKeys: Array<{ table: string; columns: string[]; refSchema: string; refTable: string; refColumns: string[] }>;
   truncated: boolean;
 }
+
+export interface QueryLimits {
+  timeoutSeconds: number;
+  maxRows: number;
+}

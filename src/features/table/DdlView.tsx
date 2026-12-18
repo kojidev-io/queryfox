@@ -2,13 +2,15 @@ import { Alert, Button, Spinner } from '@pradnyakuswara/ui';
 import { useRef } from 'react';
 import { api, type Connection } from '../../shared/api';
 import { useAsync } from '../../shared/hooks';
-import { downloadText, exportFileName } from '../query/export';
+import { exportFileName } from '../query/export';
+import { useSaveText } from '../query/useSaveText';
 import { SqlEditor, type SqlEditorHandle } from '../query/SqlEditor';
 
 const noop = () => undefined;
 
 export function DdlView({ connection, schema, table, onOpenInEditor }: { connection: Connection; schema: string; table: string; onOpenInEditor: (sql: string) => void }) {
   const handle = useRef<SqlEditorHandle | null>(null);
+  const saveText = useSaveText();
   const [state] = useAsync(() => api.tableDdl(connection.id, schema, table), [connection.id, schema, table]);
 
   if (state.status === 'loading') {
@@ -25,8 +27,8 @@ export function DdlView({ connection, schema, table, onOpenInEditor }: { connect
   return (
     <div className="table-pane">
       <div className="data-toolbar">
-        <Button variant="outline" size="sm" onClick={() => downloadText(exportFileName(table, 'sql'), 'application/sql', `${ddl}\n`)}>
-          Download .sql
+        <Button variant="outline" size="sm" onClick={() => saveText(exportFileName(table, 'sql'), `${ddl}\n`)}>
+          Save .sql
         </Button>
         <Button variant="ghost" size="sm" onClick={() => onOpenInEditor(ddl)}>
           Open in editor
