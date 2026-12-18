@@ -21,6 +21,7 @@ const make = (d: string) => (p: SVGProps<SVGSVGElement>) => (
 export const PlusIcon = make('M12 5v14M5 12h14');
 export const EditIcon = make('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z');
 export const TrashIcon = make('M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14');
+export const SlidersIcon = make('M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4');
 export const RefreshIcon = make('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7');
 export const SunIcon = make('M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z');
 export const MoonIcon = make('M21 12.8A8.5 8.5 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8Z');

@@ -8,7 +8,8 @@ import { AiPanel } from '../ai/AiPanel';
 import { applySql } from '../ai/apply-sql';
 import { useAiAssist } from '../ai/useAiAssist';
 import { useEditorHeight } from './useEditorHeight';
-import { downloadText, exportFileName, toCsv, toJson } from './export';
+import { exportFileName, toCsv, toJson } from './export';
+import { useSaveText } from './useSaveText';
 import { HistoryDialog } from './HistoryDialog';
 import { SavedQueriesDialog, SaveQueryDialog } from './SavedQueries';
 import { ParamsDialog } from './ParamsDialog';
@@ -274,6 +275,7 @@ function Plan({ result }: { result: QueryResult }) {
 // Memoised: typing in the editor must not re-render the result grid.
 const Done = memo(function Done({ result, connection }: { result: QueryResult; connection: Connection }) {
   const { name } = connection;
+  const saveText = useSaveText();
   if (result.columns.length === 0) {
     return (
       <p className="status-line">
@@ -296,17 +298,17 @@ const Done = memo(function Done({ result, connection }: { result: QueryResult; c
         )}
         {result.rows.length > 0 && (
           <span className="status-actions">
-            <Button variant="ghost" size="sm" onClick={() => downloadText(exportFileName(name, 'csv'), 'text/csv', toCsv(result))}>
+            <Button variant="ghost" size="sm" onClick={() => saveText(exportFileName(name, 'csv'), toCsv(result))}>
               Export CSV
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => downloadText(exportFileName(name, 'json'), 'application/json', toJson(result))}>
+            <Button variant="ghost" size="sm" onClick={() => saveText(exportFileName(name, 'json'), toJson(result))}>
               Export JSON
             </Button>
             <Button
               variant="ghost"
               size="sm"
               title="INSERT statements. Change the table name exported_rows before running them."
-              onClick={() => downloadText(exportFileName(name, 'sql'), 'application/sql', toSqlInsert(connection.engine, ['exported_rows'], result.columns, result.rows))}
+              onClick={() => saveText(exportFileName(name, 'sql'), toSqlInsert(connection.engine, ['exported_rows'], result.columns, result.rows))}
             >
               Export SQL
             </Button>

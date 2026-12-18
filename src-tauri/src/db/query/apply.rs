@@ -1,10 +1,12 @@
 //! Saving grid edits.
 
+use std::time::Duration;
+
 use mysql_async::prelude::Queryable;
 use tokio_postgres::SimpleQueryMessage;
 
 use super::{
-    TIMEOUT, failed,
+    failed,
     mysql::{mysql_failed, positional},
     postgres::postgres_failed,
 };
@@ -16,14 +18,14 @@ use crate::{
 
 /// Runs generated writes in ONE transaction: all of them take effect, or none. Each must touch
 /// exactly one row. On a read-only session the database itself rejects them.
-pub async fn apply(session: &mut Session, statements: &[Planned]) -> Result<(), AppError> {
+pub async fn apply(session: &mut Session, statements: &[Planned], timeout: Duration) -> Result<(), AppError> {
     let conflict = || {
         failed("failed", "A row was changed or deleted by someone else since it was loaded. Nothing was saved. Reload and try again.", None)
     };
     let read_only = session.read_only;
     match &mut session.conn {
         Conn::Postgres { client, .. } => {
-            client.batch_execute(&format!("SET statement_timeout = {}", TIMEOUT.as_millis())).await.map_err(postgres_failed)?;
+            client.batch_execute(&format!("SET statement_timeout = {}", timeout.as_millis())).await.map_err(postgres_failed)?;
             client.batch_execute("BEGIN").await.map_err(postgres_failed)?;
             let run = async {
                 for statement in statements {

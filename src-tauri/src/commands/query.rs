@@ -100,8 +100,17 @@ async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest
         live = open(store, sessions, id) => live?,
     };
     let session = session(&mut live)?;
-    let max_rows = request.max_rows.unwrap_or(query::MAX_ROWS).clamp(1, query::MAX_ROWS);
-    let run = query::Request { sql: &bound.sql, statement: &statement, schema: request.schema.as_deref(), max_rows, params: Vec::new() };
+    let limits = store.query_limits()?;
+    let cap = limits.max_rows as usize;
+    let max_rows = request.max_rows.unwrap_or(cap).clamp(1, cap);
+    let run = query::Request {
+        sql: &bound.sql,
+        statement: &statement,
+        schema: request.schema.as_deref(),
+        max_rows,
+        timeout: limits.timeout(),
+        params: Vec::new(),
+    };
     let started = Instant::now();
     let result = query::execute(session, run, stop).await;
     if let Err(e) = &result

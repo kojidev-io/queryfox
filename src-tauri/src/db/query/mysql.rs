@@ -8,7 +8,7 @@ use mysql_async::{
 use serde_json::Value;
 use tokio::sync::Notify;
 
-use super::{Collected, Outcome, Request, TIMEOUT, failed, guarded};
+use super::{Collected, Outcome, Request, failed, guarded};
 use crate::{
     db::{Canceller, Conn, Session, mysql_error, quote_mysql, values},
     error::AppError,
@@ -120,7 +120,7 @@ pub(super) async fn run(session: &mut Session, request: &Request<'_>, canceller:
         conn.query_drop(format!("USE {}", quote_mysql(schema))).await.map_err(mysql_failed)?;
     }
     // MariaDB does not know this setting; our own timer still applies there.
-    let _ = conn.query_drop(format!("SET SESSION MAX_EXECUTION_TIME = {}", (TIMEOUT + Duration::from_secs(2)).as_millis())).await;
+    let _ = conn.query_drop(format!("SET SESSION MAX_EXECUTION_TIME = {}", (request.timeout + Duration::from_secs(2)).as_millis())).await;
     if read_only {
         conn.query_drop("START TRANSACTION READ ONLY").await.map_err(mysql_failed)?;
     }
@@ -142,7 +142,7 @@ pub(super) async fn run(session: &mut Session, request: &Request<'_>, canceller:
             Err(e) => Err(mysql_failed(e)),
         }
     };
-    let outcome = guarded(run, canceller, stop, TIMEOUT).await;
+    let outcome = guarded(run, canceller, stop, request.timeout).await;
 
     if read_only {
         let _ = conn.query_drop("ROLLBACK").await;

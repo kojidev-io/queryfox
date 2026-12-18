@@ -5,7 +5,7 @@ use serde_json::Value;
 use tokio::sync::Notify;
 use tokio_postgres::{SimpleQueryMessage, error::ErrorPosition};
 
-use super::{Collected, Outcome, Request, TIMEOUT, failed, guarded};
+use super::{Collected, Outcome, Request, failed, guarded};
 use crate::{
     db::{Canceller, Conn, Session, postgres_error, quote_pg, values},
     error::AppError,
@@ -35,7 +35,7 @@ pub(super) async fn run(session: &mut Session, request: &Request<'_>, canceller:
     }
     // Backstop in case our own cancel fails.
     client
-        .batch_execute(&format!("SET statement_timeout = {}", (TIMEOUT + Duration::from_secs(2)).as_millis()))
+        .batch_execute(&format!("SET statement_timeout = {}", (request.timeout + Duration::from_secs(2)).as_millis()))
         .await
         .map_err(postgres_failed)?;
     // Only single statements run, so BEGIN/COMMIT cannot be used to leave this transaction.
@@ -83,7 +83,7 @@ pub(super) async fn run(session: &mut Session, request: &Request<'_>, canceller:
         }
         Ok(out)
     };
-    let outcome = guarded(run, canceller, stop, TIMEOUT).await;
+    let outcome = guarded(run, canceller, stop, request.timeout).await;
 
     if read_only {
         let _ = client.batch_execute("ROLLBACK").await;

@@ -1,4 +1,4 @@
-import { I18nProvider } from '@pradnyakuswara/ui';
+import { I18nProvider, ToastProvider } from '@pradnyakuswara/ui';
 import '@pradnyakuswara/ui/styles.css';
 import '@fontsource/host-grotesk/latin-400.css';
 import '@fontsource/host-grotesk/latin-500.css';
@@ -11,14 +11,18 @@ import { App } from './app/App';
 import { APP_NAME } from './app/brand';
 import './styles/app.css';
 import { applyTheme, initialTheme } from './app/theme';
+import { initZoom } from './app/zoom';
 
 document.title = APP_NAME;
 applyTheme(initialTheme()); // before first paint, so there is no flash of the wrong theme
+initZoom();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider locale="en">
-      <App />
+      <ToastProvider position="bottom-right">
+        <App />
+      </ToastProvider>
     </I18nProvider>
   </StrictMode>,
 );

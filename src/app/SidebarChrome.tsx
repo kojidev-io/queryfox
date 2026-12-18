@@ -4,7 +4,7 @@ import type { Tab } from '../features/workspace/useTabs';
 import { api, type Connection, type SavedQuery } from '../shared/api';
 import {
   BookmarkIcon, CloseIcon, DatabaseIcon, EditIcon, FunctionIcon, MoonIcon, PlugIcon, PlusIcon,
-  SearchIcon, SidebarIcon, SparkIcon, SunIcon, TableIcon, TerminalIcon, TrashIcon, UnplugIcon,
+  SearchIcon, SidebarIcon, SlidersIcon, SparkIcon, SunIcon, TableIcon, TerminalIcon, TrashIcon, UnplugIcon,
 } from '../shared/icons';
 import logoUrl from '../shared/logo.svg';
 import { APP_NAME } from './brand';
@@ -34,13 +34,16 @@ export function SidebarHeader({ onToggleSidebar, onSearch }: { onToggleSidebar: 
   );
 }
 
-export function SidebarFooter({ theme, onToggleTheme, onAiSettings }: { theme: Theme; onToggleTheme: () => void; onAiSettings: () => void }) {
+export function SidebarFooter({ theme, onToggleTheme, onAiSettings, onQueryLimits }: { theme: Theme; onToggleTheme: () => void; onAiSettings: () => void; onQueryLimits: () => void }) {
   return (
     <div className="side-foot">
       <Button variant="ghost" size="sm" onClick={onAiSettings}>
         <SparkIcon /> AI settings
       </Button>
       <span className="grow" />
+      <Button variant="ghost" size="sm" aria-label="Query limits" title="Query limits" onClick={onQueryLimits}>
+        <SlidersIcon />
+      </Button>
       <Button variant="ghost" size="sm" aria-label={themeLabel(theme)} title={themeLabel(theme)} onClick={onToggleTheme}>
         {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
       </Button>
@@ -70,6 +73,7 @@ interface PaletteProps {
   onEdit: (c: Connection) => void;
   onDelete: (c: Connection) => void;
   onAiSettings: () => void;
+  onQueryLimits: () => void;
 }
 
 /** Saved statements of every connection, fetched each time the palette opens. */
@@ -147,6 +151,7 @@ export function Commands(props: PaletteProps) {
     { id: 'show-saved', group: 'View', label: 'Show saved queries', icon: <BookmarkIcon />, onSelect: () => props.onShowSection('queries') },
     { id: 'sidebar', group: 'View', label: sidebarOpen ? 'Hide sidebar' : 'Show sidebar', icon: <SidebarIcon />, shortcut: ['Ctrl', 'B'], onSelect: props.onToggleSidebar },
     { id: 'theme', group: 'View', label: themeLabel(theme), icon: theme === 'dark' ? <SunIcon /> : <MoonIcon />, onSelect: props.onToggleTheme },
+    { id: 'limits', group: 'Actions', label: 'Query limits', icon: <SlidersIcon />, keywords: ['timeout', 'rows', 'settings'], onSelect: props.onQueryLimits },
     { id: 'ai', group: 'Actions', label: 'AI settings', icon: <SparkIcon />, keywords: ['api key', 'model', 'claude', 'openai'], onSelect: props.onAiSettings },
   ];
 
