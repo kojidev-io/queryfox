@@ -86,7 +86,7 @@ function Field({ column, value, isNull, onValue, onNull }: FieldProps) {
         </span>
         <span className="grow" />
         {temporal && (
-          <Button variant="ghost" size="sm" disabled={isNull} aria-label={`Set ${column.name} to now`} onClick={() => onValue(nowFor(kind))}>
+          <Button type="button" variant="ghost" size="sm" disabled={isNull} aria-label={`Set ${column.name} to now`} onClick={() => onValue(nowFor(kind))}>
             {kind === 'date' ? 'Today' : 'Now'}
           </Button>
         )}
