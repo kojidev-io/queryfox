@@ -1,6 +1,6 @@
 import { Button, DropdownMenu, Modal } from '@pradnyakuswara/ui';
 import { useState, type KeyboardEvent, type SyntheticEvent } from 'react';
-import { CloseIcon, DatabaseIcon, FunctionIcon, MoreIcon, PlusIcon, SidebarIcon, TableIcon, TerminalIcon, SchemaIcon } from '../../shared/icons';
+import { CloseIcon, DatabaseIcon, FunctionIcon, MoreIcon, PlusIcon, TableIcon, TerminalIcon, SchemaIcon } from '../../shared/icons';
 import type { Connection } from '../../shared/api';
 import { useHiddenTabs } from './useHiddenTabs';
 import type { Tab } from './useTabs';
@@ -20,8 +20,6 @@ interface Props {
   /** Connection the "+" button opens an editor on; without one it asks which. */
   newQueryTarget: Connection | undefined;
   onNewQuery: (c: Connection) => void;
-  /** Set while the sidebar is hidden. */
-  onShowSidebar: (() => void) | undefined;
 }
 
 export const tabDomId = (id: string) => `tab-${id}`;
@@ -34,7 +32,7 @@ const fullName = (t: Tab) => (t.kind === 'table' ? `${t.schema}.${t.table}` : t.
 const shortName = (t: Tab) => (t.kind === 'table' ? t.table : t.kind === 'query' && t.schema !== undefined ? `${t.title} · ${t.schema}` : t.title);
 const iconOf = (t: Tab) => (t.kind === 'table' ? TableIcon : t.kind === 'diagram' ? SchemaIcon : t.kind === 'routine' ? FunctionIcon : TerminalIcon);
 
-export function TabStrip({ tabs, activeId, connectionName, environment, onActivate, onClose, onCloseAll, confirmCloseAll, onConfirmCloseAll, connections, newQueryTarget, onNewQuery, onShowSidebar }: Props) {
+export function TabStrip({ tabs, activeId, connectionName, environment, onActivate, onClose, onCloseAll, confirmCloseAll, onConfirmCloseAll, connections, newQueryTarget, onNewQuery }: Props) {
   const { strip, hidden } = useHiddenTabs(tabs.map((t) => t.id), activeId);
   // Fixed position: the strip scrolls, so anything drawn inside it would be clipped.
   const [tip, setTip] = useState<{ tab: Tab; left: number; top: number } | null>(null);
@@ -70,11 +68,6 @@ export function TabStrip({ tabs, activeId, connectionName, environment, onActiva
 
   return (
     <div className="tabstrip">
-      {onShowSidebar && (
-        <Button variant="ghost" size="sm" className="tabstrip-toggle" aria-label="Show sidebar" aria-expanded={false} title="Show sidebar (Ctrl+B)" onClick={onShowSidebar}>
-          <SidebarIcon />
-        </Button>
-      )}
       {overflowing && (
         <Button variant="ghost" size="sm" className="tab-scroll" aria-label="Scroll tabs left" title="Scroll tabs left" disabled={!hidden.includes(tabs[0]!.id)} onClick={() => scrollTabs(-1)}>
           ‹

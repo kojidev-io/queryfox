@@ -1,6 +1,6 @@
 import { Alert, Button, EmptyState, Modal, Spinner, Tabs, TabsList, TabsTrigger } from '@pradnyakuswara/ui';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { api, type Connection } from '../shared/api';
+import { api, type Connection, type Engine } from '../shared/api';
 import { ConnectionDialog } from '../features/connections/ConnectionDialog';
 import { Disconnected } from '../features/connections/Disconnected';
 import { Explorer, type Selection } from '../features/connections/Explorer';
@@ -10,9 +10,11 @@ import { TableView } from '../features/table/TableView';
 import { TabStrip, panelDomId, tabDomId } from '../features/workspace/TabStrip';
 import { MAX_TABS, useTabs } from '../features/workspace/useTabs';
 import { errorMessage, useAsync } from '../shared/hooks';
-import { DatabaseIcon, PlusIcon } from '../shared/icons';
+import { DatabaseIcon, PlusIcon, SearchIcon, TerminalIcon } from '../shared/icons';
 import { applyTheme, type Theme } from './theme';
-import { Commands, SidebarFooter, SidebarHeader } from './SidebarChrome';
+import { Commands } from './SidebarChrome';
+import { StatusBar } from './StatusBar';
+import { TitleBar } from './TitleBar';
 import { AiSettingsDialog } from '../features/ai/AiSettingsDialog';
 import { QueryLimitsDialog } from '../features/query/QueryLimitsDialog';
 import { UpdatePrompt } from './UpdatePrompt';
@@ -42,7 +44,7 @@ export function Shell() {
   const updater = useUpdate();
   const [sideTab, setSideTab] = useState<'connections' | 'queries'>('connections');
   const [notice, setNotice] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ editing: Connection | null } | null>(null);
+  const [dialog, setDialog] = useState<{ editing: Connection | null; engine?: Engine } | null>(null);
   const [toDelete, setToDelete] = useState<Connection | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [invalidated, setInvalidated] = useState<{ id: string; n: number } | null>(null);
@@ -166,6 +168,30 @@ export function Shell() {
 
   return (
     <div className="shell">
+      <TitleBar
+        connections={connections}
+        connected={connected}
+        current={activeConnection}
+        queryTarget={newQueryTarget}
+        activeTabId={workspace.activeId}
+        tabCount={workspace.tabs.length}
+        theme={theme}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={toggleSidebar}
+        onShowSection={showSection}
+        onSearch={() => setPaletteOpen(true)}
+        onNewConnection={(engine) => setDialog({ editing: null, engine })}
+        onQuery={openQuery}
+        onConnect={(c) => void connectTo(c)}
+        onDisconnect={(c) => void disconnectFrom(c)}
+        onEdit={onEdit}
+        onCloseTab={workspace.close}
+        onCloseAllTabs={() => setConfirmCloseAll(true)}
+        onToggleTheme={toggleTheme}
+        onAiSettings={() => setAiSettingsOpen(true)}
+        onQueryLimits={() => setLimitsOpen(true)}
+        onCheckUpdate={updater.checkNow}
+      />
       <Commands
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
@@ -194,7 +220,6 @@ export function Shell() {
 
       <div className={`body${sidebarOpen ? '' : ' is-collapsed'}`} style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}>
         <aside className="sidebar" aria-label="Sidebar" hidden={!sidebarOpen}>
-          <SidebarHeader onToggleSidebar={toggleSidebar} onSearch={() => setPaletteOpen(true)} />
           <Tabs className="side-tabs" variant="pill" value={sideTab} onValueChange={(v) => setSideTab(v === 'queries' ? 'queries' : 'connections')}>
             <TabsList aria-label="Sidebar sections">
               <TabsTrigger value="connections">Connections</TabsTrigger>
@@ -248,7 +273,6 @@ export function Shell() {
               />
             )}
           </div>
-          <SidebarFooter theme={theme} onToggleTheme={toggleTheme} onAiSettings={() => setAiSettingsOpen(true)} onQueryLimits={() => setLimitsOpen(true)} />
           <div
             className="side-resizer"
             role="separator"
@@ -276,7 +300,6 @@ export function Shell() {
             connections={connections}
             newQueryTarget={newQueryTarget}
             onNewQuery={(c) => openSchemaQuery(c, c.id === activeConnection?.id ? activeSchema : undefined)}
-            onShowSidebar={sidebarOpen ? undefined : toggleSidebar}
           />
           {notice && (
             <div className="pad">
@@ -382,16 +405,28 @@ export function Shell() {
                   : 'Expanding a connection connects to it. Pick a table to inspect it, or use the terminal icon to write SQL.'
               }
               action={
-                connections.length === 0 && list.status === 'ready' ? (
-                  <Button leftIcon={<PlusIcon />} onClick={() => setDialog({ editing: null })}>
-                    New connection
-                  </Button>
+                list.status === 'ready' ? (
+                  <div className="empty-actions">
+                    {newQueryTarget && (
+                      <Button leftIcon={<TerminalIcon />} onClick={() => openQuery(newQueryTarget)}>
+                        New query
+                      </Button>
+                    )}
+                    <Button variant={newQueryTarget ? 'outline' : 'primary'} leftIcon={<PlusIcon />} onClick={() => setDialog({ editing: null })}>
+                      New connection
+                    </Button>
+                    <Button variant="ghost" leftIcon={<SearchIcon />} onClick={() => setPaletteOpen(true)}>
+                      Search (Ctrl K)
+                    </Button>
+                  </div>
                 ) : undefined
               }
             />
           )}
         </main>
       </div>
+
+      <StatusBar tab={activeTab} connection={activeConnection} connectedCount={connected.size} />
 
       {aiSettingsOpen && <AiSettingsDialog onClose={() => setAiSettingsOpen(false)} />}
       {limitsOpen && <QueryLimitsDialog onClose={() => setLimitsOpen(false)} />}
@@ -400,6 +435,7 @@ export function Shell() {
       {dialog && (
         <ConnectionDialog
           editing={dialog.editing}
+          engine={dialog.engine}
           onClose={() => setDialog(null)}
           onSaved={(saved) => {
             setDialog(null);

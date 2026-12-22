@@ -44,3 +44,4 @@ export const StopIcon = make('M6 6h12v12H6Z');
 export const DatabaseIcon = make('M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3ZM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6');
 export const HistoryIcon = make('M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2');
 export const BookmarkIcon = make('M6 4h12v17l-6-4-6 4Z');
+export const GearIcon = make('M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM10.5 3h3l.5 2.4 1.9 1.1 2.3-.8 1.5 2.6-1.8 1.6v2.2l1.8 1.6-1.5 2.6-2.3-.8-1.9 1.1-.5 2.4h-3l-.5-2.4-1.9-1.1-2.3.8-1.5-2.6 1.8-1.6V9.9L4.3 8.3l1.5-2.6 2.3.8L10 5.4Z');

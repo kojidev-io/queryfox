@@ -17,20 +17,27 @@ export function nextZoom(current: number, direction: -1 | 0 | 1): number {
   return STEPS[Math.min(STEPS.length - 1, Math.max(0, STEPS.indexOf(current) + direction))]!;
 }
 
+let zoom = DEFAULT;
+const apply = () => void getCurrentWebview().setZoom(zoom).catch((err) => console.error('zoom', err));
+
+/** One step in or out, or 0 for the default; remembered across starts. */
+export function zoomBy(direction: -1 | 0 | 1): void {
+  zoom = nextZoom(zoom, direction);
+  localStorage.setItem(KEY, String(zoom));
+  apply();
+}
+
 /** Applies the saved scale and listens for Ctrl with +, - and 0. */
 export function initZoom(): void {
   // The dev server can also be opened in a browser, which has its own zoom.
   if (!isTauri()) return;
-  let zoom = saved();
-  const apply = () => void getCurrentWebview().setZoom(zoom).catch((err) => console.error('zoom', err));
+  zoom = saved();
   apply();
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const direction = e.key === '+' || e.key === '=' ? 1 : e.key === '-' ? -1 : e.key === '0' ? 0 : null;
     if (direction === null) return;
     e.preventDefault();
-    zoom = nextZoom(zoom, direction);
-    localStorage.setItem(KEY, String(zoom));
-    apply();
+    zoomBy(direction);
   });
 }
