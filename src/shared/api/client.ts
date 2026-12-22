@@ -97,6 +97,9 @@ export const api = {
       id,
       request: { schema, table, offset, limit, filters: options.filters, sort: options.sort?.column, dir: options.sort?.dir },
     }),
+  /** Rows passing the filters; a string beyond what a number holds exactly. */
+  countRows: (id: string, schema: string, table: string, filters: RowFilter[]) =>
+    command<{ total: number | string | null }>('count_rows', { id, request: { schema, table, filters } }),
   tableDdl: (id: string, schema: string, table: string) => command<string | null>('table_ddl', { id, schema, table }),
   /** All changes succeed together or none does. */
   applyChanges: (id: string, body: { schema: string; table: string; changes: RowChange[] }) =>

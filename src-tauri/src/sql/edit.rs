@@ -143,17 +143,14 @@ pub struct Browse<'a> {
     pub offset: usize,
 }
 
-/// One page of a table, plus one extra row to know whether there are more. The primary key is always
-/// the last sort key so pages stay stable.
-pub fn plan_browse(engine: Engine, schema: &str, table: &str, columns: &[Column], request: &Browse) -> Result<Planned, AppError> {
-    if request.filters.len() > MAX_FILTERS {
+/// The WHERE clause of the grid's filters, with a leading space; empty without filters.
+fn where_clause(b: &mut Builder, filters: &[Filter]) -> Result<String, AppError> {
+    if filters.len() > MAX_FILTERS {
         return Err(refuse("Too many filters."));
     }
-    let mut b = Builder { engine, columns, params: Vec::new() };
-    let mut sql = format!("SELECT * FROM {}", b.table(schema, table)?);
-
+    let engine = b.engine;
     let mut conditions = Vec::new();
-    for filter in request.filters {
+    for filter in filters {
         let (column, name) = b.column(&filter.column)?;
         let compare = match filter.op {
             Op::IsNull => {
@@ -184,9 +181,23 @@ pub fn plan_browse(engine: Engine, schema: &str, table: &str, columns: &[Column]
         let value = b.value(column, &Value::String(filter.value.clone()))?;
         conditions.push(format!("{name} {compare} {value}"));
     }
-    if !conditions.is_empty() {
-        sql.push_str(&format!(" WHERE {}", conditions.join(" AND ")));
-    }
+    Ok(if conditions.is_empty() { String::new() } else { format!(" WHERE {}", conditions.join(" AND ")) })
+}
+
+/// How many rows of a table pass the filters.
+pub fn plan_count(engine: Engine, schema: &str, table: &str, columns: &[Column], filters: &[Filter]) -> Result<Planned, AppError> {
+    let mut b = Builder { engine, columns, params: Vec::new() };
+    let mut sql = format!("SELECT COUNT(*) FROM {}", b.table(schema, table)?);
+    sql.push_str(&where_clause(&mut b, filters)?);
+    Ok(Planned { sql, params: b.params })
+}
+
+/// One page of a table, plus one extra row to know whether there are more. The primary key is always
+/// the last sort key so pages stay stable.
+pub fn plan_browse(engine: Engine, schema: &str, table: &str, columns: &[Column], request: &Browse) -> Result<Planned, AppError> {
+    let mut b = Builder { engine, columns, params: Vec::new() };
+    let mut sql = format!("SELECT * FROM {}", b.table(schema, table)?);
+    sql.push_str(&where_clause(&mut b, request.filters)?);
 
     let mut order = Vec::new();
     if let Some(sort) = request.sort {
@@ -306,6 +317,15 @@ mod tests {
         assert_eq!(out.params, ["%50\\%\\_%"]);
         assert!(out.sql.contains("ORDER BY `name` DESC, `id` LIMIT"));
         assert!(plan_browse(PG, "s", "t", &usual(), &browse(&[], Some("nope"))).is_err());
+    }
+
+    #[test]
+    fn counts_with_the_same_filters_as_the_page() {
+        let filters = [Filter { column: "name".into(), op: Op::Eq, value: "a".into() }];
+        let pg = plan_count(PG, "s", "t", &usual(), &filters).unwrap();
+        assert_eq!(pg.sql, r#"SELECT COUNT(*) FROM "s"."t" WHERE "name" = 'a'"#);
+        let my = plan_count(MY, "s", "t", &usual(), &[]).unwrap();
+        assert_eq!(my.sql, "SELECT COUNT(*) FROM `s`.`t`");
     }
 
     #[test]

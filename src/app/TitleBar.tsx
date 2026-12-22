@@ -174,7 +174,7 @@ export function TitleBar(props: Props) {
   );
 }
 
-function WindowButtons() {
+export function WindowButtons() {
   return (
     <div className="window-buttons">
       <button type="button" aria-label="Minimize" onClick={() => void getCurrentWindow().minimize()}>

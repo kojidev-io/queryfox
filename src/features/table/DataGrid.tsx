@@ -2,10 +2,8 @@ import { Alert, Badge, Button, DropdownMenu, Modal, Spinner, Table, type ColumnD
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, type BrowseResult, type CellValue, type ColumnInfo, type Connection, type ForeignKey, type RowChange, type RowFilter } from '../../shared/api';
 import { fitColumns } from '../../shared/fit-columns';
-import { useAsync } from '../../shared/hooks';
 import { PlusIcon, RefreshIcon, TrashIcon } from '../../shared/icons';
 import { exportFileName, toCsv, toJson } from '../query/export';
-import { useSaveText } from '../query/useSaveText';
 import { toSqlInsert } from '../query/sql-export';
 import type { Jump } from '../workspace/useTabs';
 import { GridArea, SelectableCell } from '../grid/GridArea';
@@ -13,9 +11,21 @@ import { useSelection } from '../grid/selection';
 import { AddRowDialog } from './AddRowDialog';
 import { fieldKind, fromPicker, nowFor, toPicker } from './add-row';
 import { FilterBar } from './FilterBar';
+import { useRows } from './useRows';
+import { useExportAll } from './useExportAll';
+import { useRowCount } from './useRowCount';
 
 const PAGE = 100;
+/** The most the backend gives in one call. */
+const EXPORT_PAGE = 1_000;
 const ROW_HEIGHT = 32;
+/** The next page is asked for when fewer rows than this are left below the screen. */
+const PREFETCH_ROWS = 20;
+
+function rowSummary(loaded: number, hasMore: boolean, total: string | null) {
+  if (!hasMore) return `${loaded.toLocaleString('en')} rows`;
+  return total === null ? `${loaded.toLocaleString('en')} rows loaded, scroll for more` : `${loaded.toLocaleString('en')} of ${total} rows`;
+}
 
 interface GridRow {
   /** Index into the loaded page; negative for rows that are only pending inserts. */
@@ -44,10 +54,16 @@ type Sort = { column: string; dir: 'asc' | 'desc' } | undefined;
 
 /** The rows of a table, with spreadsheet-style editing when the connection is writable and the table has a primary key. */
 export function DataGrid({ connection, schema, table, columns, jump, onFollow }: Props) {
-  const [query, setQuery] = useState<{ offset: number; filters: RowFilter[]; sort: Sort }>({ offset: 0, filters: jump?.filters ?? [], sort: undefined });
-  const { offset, filters, sort } = query;
-  const [state, reload] = useAsync(() => api.browseRows(connection.id, schema, table, offset, PAGE, { filters, sort }), [connection.id, schema, table, query]);
-  const saveText = useSaveText();
+  const [query, setQuery] = useState<{ filters: RowFilter[]; sort: Sort }>({ filters: jump?.filters ?? [], sort: undefined });
+  const { filters, sort } = query;
+  const { state, reload, loadMore, loadingMore, moreError } = useRows(
+    (offset) => api.browseRows(connection.id, schema, table, offset, PAGE, { filters, sort }),
+    [connection.id, schema, table, query],
+  );
+  // Counted again after a reload or a save.
+  const [version, setVersion] = useState(0);
+  const total = useRowCount(connection.id, schema, table, filters, version);
+  const exporter = useExportAll((offset) => api.browseRows(connection.id, schema, table, offset, EXPORT_PAGE, { filters, sort }));
   const [edits, setEdits] = useState<Edits>({});
   const [deleted, setDeleted] = useState<Set<number>>(new Set());
   const [inserts, setInserts] = useState<Array<Record<string, CellValue>>>([]);
@@ -61,7 +77,7 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
   useEffect(() => {
     if (!jump || jumped.current === jump.n || pending > 0) return;
     jumped.current = jump.n;
-    setQuery((q) => ({ ...q, offset: 0, filters: jump.filters }));
+    setQuery((q) => ({ ...q, filters: jump.filters }));
   }, [jump, pending]);
 
   function discard() {
@@ -72,11 +88,12 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
   function refresh() {
     discard();
     reload();
+    setVersion((v) => v + 1);
   }
 
   const filterBar = (
     // Keyed so it keeps its inputs while the rows around it reload.
-    <FilterBar key="filters" columns={columns} filters={filters} disabled={pending > 0} onChange={(next) => setQuery((q) => ({ ...q, offset: 0, filters: next }))} />
+    <FilterBar key="filters" columns={columns} filters={filters} disabled={pending > 0} onChange={(next) => setQuery((q) => ({ ...q, filters: next }))} />
   );
 
   if (state.status === 'loading') {
@@ -100,39 +117,37 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
   }
   const data = state.data;
 
-  const exportAs = (ext: 'csv' | 'json' | 'sql', content: string) => saveText(exportFileName(table, ext), content);
+  const exportAs = (ext: 'csv' | 'json' | 'sql') =>
+    void exporter.run(exportFileName(table, ext), ({ columns, rows }) =>
+      ext === 'csv' ? toCsv({ columns, rows }) : ext === 'json' ? toJson({ columns, rows }) : toSqlInsert(connection.engine, [schema, table], columns, rows),
+    );
   // Header clicks cycle ascending, descending, unsorted.
   const toggleSort = (column: string) =>
-    setQuery((q) => ({ ...q, offset: 0, sort: q.sort?.column !== column ? { column, dir: 'asc' } : q.sort.dir === 'asc' ? { column, dir: 'desc' } : undefined }));
+    setQuery((q) => ({ ...q, sort: q.sort?.column !== column ? { column, dir: 'asc' } : q.sort.dir === 'asc' ? { column, dir: 'desc' } : undefined }));
 
   return (
     <section className="data-panel" aria-label="Table data">
       <div className="data-toolbar">
         <strong>Data</strong>
         <span className="muted">
-          rows {offset + 1}–{offset + data.rows.length} · {data.durationMs} ms
+          {rowSummary(data.rows.length, data.hasMore, total)} · {data.durationMs} ms
         </span>
+        {loadingMore && <Spinner size="sm" />}
         {data.readOnly && <Badge variant="outline">Read-only</Badge>}
         {!data.readOnly && !data.editable && <Badge variant="outline">No primary key: not editable</Badge>}
         <span className="grow" />
-        <Button variant="ghost" size="sm" disabled={offset === 0 || pending > 0} onClick={() => setQuery((q) => ({ ...q, offset: Math.max(0, q.offset - PAGE) }))}>
-          Previous
-        </Button>
-        <Button variant="ghost" size="sm" disabled={!data.hasMore || pending > 0} onClick={() => setQuery((q) => ({ ...q, offset: q.offset + PAGE }))}>
-          Next
-        </Button>
         <Button variant="outline" size="sm" leftIcon={<RefreshIcon />} onClick={refresh} disabled={pending > 0} title={pending > 0 ? 'Save or discard your changes first' : undefined}>
           Reload
         </Button>
         <DropdownMenu
           align="end"
           items={[
-            { label: 'CSV (this page)', onSelect: () => exportAs('csv', toCsv(data)) },
-            { label: 'JSON (this page)', onSelect: () => exportAs('json', toJson(data)) },
-            { label: 'SQL inserts (this page)', onSelect: () => exportAs('sql', toSqlInsert(connection.engine, [schema, table], data.columns, data.rows)) },
+            { label: 'CSV (all rows)', onSelect: () => exportAs('csv') },
+            { label: 'JSON (all rows)', onSelect: () => exportAs('json') },
+            { label: 'SQL inserts (all rows)', onSelect: () => exportAs('sql') },
           ]}
         >
-          <Button variant="outline" size="sm" disabled={data.rows.length === 0}>
+          <Button variant="outline" size="sm" disabled={data.rows.length === 0 || exporter.exported !== null}>
             Export
           </Button>
         </DropdownMenu>
@@ -156,9 +171,28 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
         </div>
       )}
 
+      {exporter.exported !== null && (
+        <div className="data-toolbar" role="status">
+          <Spinner size="sm" />
+          <span className="muted">Exporting… {exporter.exported.toLocaleString('en')} rows read</span>
+          <Button variant="ghost" size="sm" onClick={exporter.cancel}>
+            Cancel
+          </Button>
+        </div>
+      )}
+
+      {moreError && (
+        <Alert variant="danger">
+          {moreError}{' '}
+          <Button variant="ghost" size="sm" onClick={loadMore}>
+            Retry
+          </Button>
+        </Alert>
+      )}
+
       {filterBar}
 
-      <Grid types={columns} sort={sort} onSort={pending > 0 ? undefined : toggleSort} onFollow={onFollow} data={data} edits={edits} deleted={deleted} inserts={inserts} setEdits={setEdits} setDeleted={setDeleted} setInserts={setInserts} />
+      <Grid onNearEnd={moreError ? undefined : loadMore} types={columns} sort={sort} onSort={pending > 0 ? undefined : toggleSort} onFollow={onFollow} data={data} edits={edits} deleted={deleted} inserts={inserts} setEdits={setEdits} setDeleted={setDeleted} setInserts={setInserts} />
 
       {adding && (
         <AddRowDialog
@@ -191,6 +225,7 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
 }
 
 interface GridProps {
+  onNearEnd: (() => void) | undefined;
   types: ColumnInfo[];
   sort: Sort;
   /** Undefined while there are unsaved edits, which a reload would misplace. */
@@ -205,7 +240,7 @@ interface GridProps {
   setInserts: (fn: (r: Array<Record<string, CellValue>>) => Array<Record<string, CellValue>>) => void;
 }
 
-function Grid({ types, sort, onSort, onFollow, data, edits, deleted, inserts, setEdits, setDeleted, setInserts }: GridProps) {
+function Grid({ onNearEnd, types, sort, onSort, onFollow, data, edits, deleted, inserts, setEdits, setDeleted, setInserts }: GridProps) {
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(300);
   const [width, setWidth] = useState(0);
@@ -229,7 +264,8 @@ function Grid({ types, sort, onSort, onFollow, data, edits, deleted, inserts, se
     [data, inserts],
   );
 
-  const selection = useSelection(data);
+  // Keyed on the columns, which stay the same while further pages are appended.
+  const selection = useSelection(data.columns);
   // Positions are those on screen: loaded rows first, then the pending inserts, with edits applied.
   const valueAt = (r: number, c: number) => {
     const row = rows[r];
@@ -255,7 +291,7 @@ function Grid({ types, sort, onSort, onFollow, data, edits, deleted, inserts, se
   const columns = useMemo<ColumnDef<GridRow>[]>(() => {
     const pk = new Set(data.primaryKey);
     // The row number, the delete button and the scrollbar take their share first.
-    const widths = fitColumns(data.columns, data.rows, width - 60 - (data.editable ? 60 : 0) - 18);
+    const widths = fitColumns(data.columns, data.rows.slice(0, PAGE), width - 60 - (data.editable ? 60 : 0) - 18);
     // A staged change is shown on the whole row until it is saved or discarded: red = delete, green = new.
     const rowClass = (r: GridRow) => (r.isNew ? 'cell-new' : deleted.has(r.i) ? 'cell-deleted' : '');
     const rowNo: ColumnDef<GridRow> = {
@@ -273,7 +309,7 @@ function Grid({ types, sort, onSort, onFollow, data, edits, deleted, inserts, se
         <button type="button" className="sort-head" disabled={!onSort} onClick={() => onSort?.(name)} title={`Sort by ${name}`}>
           {name}
           {pk.has(name) ? ' 🔑' : ''}
-          {sort?.column === name && <span aria-label={sort.dir === 'asc' ? 'ascending' : 'descending'}>{sort.dir === 'asc' ? ' ▲' : ' ▼'}</span>}
+          {sort?.column === name ? <span aria-label={sort.dir === 'asc' ? 'ascending' : 'descending'}>{sort.dir === 'asc' ? ' ▲' : ' ▼'}</span> : <span className="sort-idle" aria-hidden="true"> ⇅</span>}
         </button>
       ),
       enableSorting: false,
@@ -345,7 +381,15 @@ function Grid({ types, sort, onSort, onFollow, data, edits, deleted, inserts, se
 
   return (
     <GridArea selection={selection} columns={data.columns} valueAt={valueAt}>
-      <div className="data-grid compact-grid" ref={box}>
+      <div
+        className="data-grid compact-grid"
+        ref={box}
+        // Scroll events do not bubble; capturing reaches the table's own scroller.
+        onScrollCapture={(e) => {
+          const el = e.target as HTMLElement;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < ROW_HEIGHT * PREFETCH_ROWS) onNearEnd?.();
+        }}
+      >
         <Table
           data={rows}
           columns={columns}
