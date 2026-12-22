@@ -1,55 +1,16 @@
-import { Button, CommandPalette, Kbd, type CommandItem } from '@pradnyakuswara/ui';
+import { CommandPalette, type CommandItem } from '@pradnyakuswara/ui';
 import { useEffect, useState } from 'react';
 import type { Tab } from '../features/workspace/useTabs';
 import { api, type Connection, type SavedQuery } from '../shared/api';
 import {
   BookmarkIcon, CloseIcon, DatabaseIcon, EditIcon, FunctionIcon, MoonIcon, PlugIcon, PlusIcon,
-  SearchIcon, SidebarIcon, SlidersIcon, SparkIcon, SunIcon, TableIcon, TerminalIcon, TrashIcon, UnplugIcon,
+  SidebarIcon, SlidersIcon, SparkIcon, SunIcon, TableIcon, TerminalIcon, TrashIcon, UnplugIcon,
 } from '../shared/icons';
-import logoUrl from '../shared/logo.svg';
-import { APP_NAME } from './brand';
 import { DIALECTS } from '../shared/dialect';
 import type { Theme } from './theme';
 
 const engineName = (c: Connection) => DIALECTS[c.engine].label;
 const themeLabel = (theme: Theme) => (theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-
-export function SidebarHeader({ onToggleSidebar, onSearch }: { onToggleSidebar: () => void; onSearch: () => void }) {
-  return (
-    <>
-      <div className="brand-row">
-        <img className="logo-mark" src={logoUrl} alt="" />
-        <span className="title">{APP_NAME}</span>
-        <span className="grow" />
-        <Button variant="ghost" size="sm" aria-label="Hide sidebar" aria-expanded title="Hide sidebar (Ctrl+B)" onClick={onToggleSidebar}>
-          <SidebarIcon />
-        </Button>
-      </div>
-      <button type="button" className="nav-search" aria-label="Search commands" onClick={onSearch}>
-        <SearchIcon />
-        <span>Quick search</span>
-        <Kbd>Ctrl K</Kbd>
-      </button>
-    </>
-  );
-}
-
-export function SidebarFooter({ theme, onToggleTheme, onAiSettings, onQueryLimits }: { theme: Theme; onToggleTheme: () => void; onAiSettings: () => void; onQueryLimits: () => void }) {
-  return (
-    <div className="side-foot">
-      <Button variant="ghost" size="sm" onClick={onAiSettings}>
-        <SparkIcon /> AI settings
-      </Button>
-      <span className="grow" />
-      <Button variant="ghost" size="sm" aria-label="Query limits" title="Query limits" onClick={onQueryLimits}>
-        <SlidersIcon />
-      </Button>
-      <Button variant="ghost" size="sm" aria-label={themeLabel(theme)} title={themeLabel(theme)} onClick={onToggleTheme}>
-        {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-      </Button>
-    </div>
-  );
-}
 
 interface PaletteProps {
   open: boolean;

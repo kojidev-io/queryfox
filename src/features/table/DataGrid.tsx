@@ -1,5 +1,5 @@
-import { Alert, Badge, Button, Checkbox, DropdownMenu, Input, Modal, Spinner, Table, type ColumnDef } from '@pradnyakuswara/ui';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Alert, Badge, Button, DropdownMenu, Modal, Spinner, Table, type ColumnDef } from '@pradnyakuswara/ui';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, type BrowseResult, type CellValue, type ColumnInfo, type Connection, type ForeignKey, type RowChange, type RowFilter } from '../../shared/api';
 import { fitColumns } from '../../shared/fit-columns';
 import { useAsync } from '../../shared/hooks';
@@ -10,11 +10,12 @@ import { toSqlInsert } from '../query/sql-export';
 import type { Jump } from '../workspace/useTabs';
 import { GridArea, SelectableCell } from '../grid/GridArea';
 import { useSelection } from '../grid/selection';
+import { AddRowDialog } from './AddRowDialog';
+import { fieldKind, fromPicker, nowFor, toPicker } from './add-row';
 import { FilterBar } from './FilterBar';
 
 const PAGE = 100;
 const ROW_HEIGHT = 32;
-const INSERT_FORM_ID = 'insert-row-form';
 
 interface GridRow {
   /** Index into the loaded page; negative for rows that are only pending inserts. */
@@ -157,7 +158,7 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
 
       {filterBar}
 
-      <Grid sort={sort} onSort={pending > 0 ? undefined : toggleSort} onFollow={onFollow} data={data} edits={edits} deleted={deleted} inserts={inserts} setEdits={setEdits} setDeleted={setDeleted} setInserts={setInserts} />
+      <Grid types={columns} sort={sort} onSort={pending > 0 ? undefined : toggleSort} onFollow={onFollow} data={data} edits={edits} deleted={deleted} inserts={inserts} setEdits={setEdits} setDeleted={setDeleted} setInserts={setInserts} />
 
       {adding && (
         <AddRowDialog
@@ -190,6 +191,7 @@ export function DataGrid({ connection, schema, table, columns, jump, onFollow }:
 }
 
 interface GridProps {
+  types: ColumnInfo[];
   sort: Sort;
   /** Undefined while there are unsaved edits, which a reload would misplace. */
   onSort: ((column: string) => void) | undefined;
@@ -203,7 +205,7 @@ interface GridProps {
   setInserts: (fn: (r: Array<Record<string, CellValue>>) => Array<Record<string, CellValue>>) => void;
 }
 
-function Grid({ sort, onSort, onFollow, data, edits, deleted, inserts, setEdits, setDeleted, setInserts }: GridProps) {
+function Grid({ types, sort, onSort, onFollow, data, edits, deleted, inserts, setEdits, setDeleted, setInserts }: GridProps) {
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(300);
   const [width, setWidth] = useState(0);
@@ -288,7 +290,7 @@ function Grid({ sort, onSort, onFollow, data, edits, deleted, inserts, setEdits,
         const value = edited ? edits[r.i]![name] : original;
         const canEdit = data.editable && !r.isNew && !pk.has(name) && !deleted.has(r.i) && !isLocked(original);
         const cls = r.isNew ? 'cell-new' : deleted.has(r.i) ? 'cell-deleted' : edited ? 'cell-edited' : undefined;
-        const cell = <EditableCell value={value} canEdit={canEdit} className={cls} onCommit={(v) => setCell(r.i, name, original, v)} />;
+        const cell = <EditableCell type={types.find((t) => t.name === name)?.type ?? ''} value={value} canEdit={canEdit} className={cls} onCommit={(v) => setCell(r.i, name, original, v)} />;
         const fk = data.foreignKeys.find((k) => k.columns[0] === name);
         const target = fk && !r.isNew ? followFilters(fk, data.columns, r.v) : null;
         if (!fk || !target) return selectable(cell);
@@ -339,7 +341,7 @@ function Grid({ sort, onSort, onFollow, data, edits, deleted, inserts, setEdits,
       },
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, edits, deleted, sort, onSort, width, selection]);
+  }, [data, types, edits, deleted, sort, onSort, width, selection]);
 
   return (
     <GridArea selection={selection} columns={data.columns} valueAt={valueAt}>
@@ -375,7 +377,7 @@ function followFilters(fk: ForeignKey, columns: string[], row: unknown[]): RowFi
   return filters;
 }
 
-function EditableCell({ value, canEdit, className, onCommit }: { value: unknown; canEdit: boolean; className?: string; onCommit: (v: CellValue) => void }) {
+function EditableCell({ type, value, canEdit, className, onCommit }: { type: string; value: unknown; canEdit: boolean; className?: string; onCommit: (v: CellValue) => void }) {
   const [editing, setEditing] = useState(false);
   // Enter/Escape unmount the input, which can still fire a blur: only the first way out counts.
   const finished = useRef(false);
@@ -387,19 +389,40 @@ function EditableCell({ value, canEdit, className, onCommit }: { value: unknown;
       setEditing(false);
       if (v !== undefined) onCommit(v);
     };
+    const kind = fieldKind(type);
+    const temporal = kind === 'datetime' || kind === 'date' || kind === 'time' ? kind : null;
+    // Values a picker cannot hold are edited as text.
+    const picker = temporal ? toPicker(temporal, asText(value)) : null;
+    const commit = (input: string) => done(picker ? fromPicker(input, picker) : input);
     return (
-      <span className="cell-input-wrap">
+      // The picker and its buttons are wider than a column, so that editor floats over its neighbours.
+      <span className={picker ? 'cell-input-wrap is-picker' : 'cell-input-wrap'} ref={picker ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) : undefined}>
         <input
           className="cell-input"
           autoFocus
-          defaultValue={asText(value)}
+          type={picker ? (temporal === 'datetime' ? 'datetime-local' : temporal!) : 'text'}
+          step={picker && temporal !== 'date' ? 1 : undefined}
+          defaultValue={picker ? picker.input : asText(value)}
           aria-label="Cell value"
           onKeyDown={(e) => {
-            if (e.key === 'Enter') done(e.currentTarget.value);
+            if (e.key === 'Enter') commit(e.currentTarget.value);
             if (e.key === 'Escape') done(undefined);
           }}
-          onBlur={(e) => done(e.currentTarget.value)}
+          onBlur={(e) => commit(e.currentTarget.value)}
         />
+        {picker && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="cell-null-btn"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              commit(nowFor(temporal!));
+            }}
+          >
+            {temporal === 'date' ? 'Today' : 'Now'}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"
@@ -432,60 +455,6 @@ function EditableCell({ value, canEdit, className, onCommit }: { value: unknown;
     >
       {value === null || value === undefined ? <span className="cell-null">NULL</span> : <span className={typeof value === 'number' ? 'cell-text is-num' : 'cell-text'}>{text}</span>}
     </span>
-  );
-}
-
-function AddRowDialog({ columns, onClose, onAdd }: { columns: ColumnInfo[]; onClose: () => void; onAdd: (values: Record<string, CellValue>) => void }) {
-  const [text, setText] = useState<Record<string, string>>({});
-  const [nulls, setNulls] = useState<Record<string, boolean>>({});
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const values: Record<string, CellValue> = {};
-    for (const c of columns) {
-      if (nulls[c.name]) values[c.name] = null;
-      else if ((text[c.name] ?? '') !== '') values[c.name] = text[c.name]!;
-    }
-    onAdd(values);
-  }
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      size="md"
-      title="Add row"
-      description="Leave a field empty to use the column's default."
-      footer={
-        <div className="dialog-actions">
-          <span className="grow" />
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form={INSERT_FORM_ID}>
-            Add
-          </Button>
-        </div>
-      }
-    >
-      <form id={INSERT_FORM_ID} className="form-grid" onSubmit={submit}>
-        {columns.map((c) => (
-          <div key={c.name}>
-            <Input
-              label={`${c.name} · ${c.type}${c.primaryKey ? ' · PK' : ''}`}
-              name={`new-${c.name}`}
-              value={nulls[c.name] ? '' : (text[c.name] ?? '')}
-              disabled={nulls[c.name]}
-              placeholder={c.default ? `default: ${c.default}` : undefined}
-              onValueChange={(v) => setText((t) => ({ ...t, [c.name]: v }))}
-            />
-            {c.nullable && (
-              <Checkbox name={`null-${c.name}`} label="NULL" checked={nulls[c.name] ?? false} onCheckedChange={(v) => setNulls((n) => ({ ...n, [c.name]: v }))} />
-            )}
-          </div>
-        ))}
-      </form>
-    </Modal>
   );
 }
 

@@ -10,14 +10,16 @@ const FORM_ID = 'connection-form';
 
 interface Props {
   editing: Connection | null;
+  /** Engine already chosen from a menu: the form opens past that step. */
+  engine?: Engine;
   onClose: () => void;
   onSaved: (c: Connection) => void;
 }
 
-export function ConnectionDialog({ editing, onClose, onSaved }: Props) {
+export function ConnectionDialog({ editing, engine, onClose, onSaved }: Props) {
   const [form, setForm] = useState({
     name: editing?.name ?? '',
-    engine: (editing?.engine ?? 'postgres') as Engine,
+    engine: (editing?.engine ?? engine ?? 'postgres') as Engine,
     host: editing?.host ?? '',
     database: editing?.database ?? '',
     username: editing?.username ?? '',
@@ -26,8 +28,8 @@ export function ConnectionDialog({ editing, onClose, onSaved }: Props) {
     environment: (editing?.environment ?? '') as Environment,
   });
   // A saved connection keeps its engine, so editing only shows the details.
-  const [step, setStep] = useState(editing ? 1 : 0);
-  const [port, setPort] = useState(String(editing?.port ?? DIALECTS.postgres.defaultPort));
+  const [step, setStep] = useState(editing || engine ? 1 : 0);
+  const [port, setPort] = useState(String(editing?.port ?? DIALECTS[engine ?? 'postgres'].defaultPort));
   const [password, setPassword] = useState('');
   const [ssh, setSsh] = useState({
     enabled: !!editing?.ssh,
