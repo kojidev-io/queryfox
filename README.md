@@ -8,7 +8,7 @@ A desktop database client for **PostgreSQL**, **MySQL** (and MariaDB) and **SQLi
 
 There is no server to run and no account to sign in to. Saved passwords and API keys are kept in the operating system's credential store and are never sent back to the interface.
 
-> **Status:** in development (0.1), Windows and Linux. Try it on non-critical data first.
+> **Status:** in development, Windows and Linux. Try it on non-critical data first.
 
 <p align="center">
   <img src="docs/screenshots/query-editor.png" alt="SQL editor with ten open connections labelled development, staging and production, and a query result">
@@ -47,7 +47,10 @@ Saving passwords needs a running Secret Service provider such as GNOME Keyring o
 
 ## Features
 
+- PostgreSQL, MySQL, MariaDB and SQLite database files
 - Saved connections with TLS options, a read-only mode and development / staging / production labels
+- A sidebar grouped by environment, with favorite connections and tables, and menus to open, query, export or copy them
+- Duplicate a connection, or copy its connection string (without the password)
 - Connections through an SSH tunnel, signing in with a password or a private key
 - SQL editor with syntax highlighting, autocomplete, formatting and `:name` parameters
 - Confirmation before statements that change data, row and time limits, and cancel
@@ -56,9 +59,9 @@ Saving passwords needs a running Secret Service provider such as GNOME Keyring o
 - Export results as CSV, JSON or SQL `INSERT` statements to a file you choose
 - An editor for a whole connection or for a single schema
 - Explorer for schemas, tables and routines
-- Data grid with filtering and sorting, and editing on writable connections (the table needs a primary key)
+- Data grid with infinite scroll, filtering, sorting (the primary key in both directions) and counting all rows on request, plus editing on writable connections (the table needs a primary key)
 - Table structure, DDL and ER diagram views
-- Optional AI assistance: turn a question into SQL, explain a statement or fix one that failed
+- Optional AI assistance: turn a question into SQL, explain a statement or fix one that failed, with the chat kept per connection
 - Windows installers (setup `.exe` and MSI, 64-bit and 32-bit) and Linux packages (AppImage, `.deb` and `.rpm`, 64-bit)
 
 ## AI assistance
@@ -84,10 +87,13 @@ Not in the web version either:
 | Connections, history, saved queries, AI settings | `%APPDATA%\cloud.kojidev.queryfox\queryfox.db` | `~/.local/share/cloud.kojidev.queryfox/queryfox.db` |
 | Database passwords, SSH secrets, AI API key | Credential Manager, service `cloud.kojidev.queryfox` | Secret Service keyring, service `cloud.kojidev.queryfox` |
 
+Favorites and the AI chat of each connection (the last 50 exchanges) are kept in the application's web storage on the same computer. **Clear** in the AI panel removes a chat, and deleting a connection removes both.
+
 Query history keeps the full text of your statements, including any values typed into them. You can clear it from the history dialog.
 
 ## Security
 
+- **SQLite:** a connection is a file on your computer, so it has no password, TLS or SSH tunnel. In read-only mode the file is opened so that nothing can be written.
 - **TLS:** `verify-full` checks the certificate and the host name. `require` encrypts but does not verify the server, and `disable` does not encrypt.
 - **SSH:** the server's host key is remembered on the first connection, and a changed key is refused until you enter the SSH password or key again.
 - **Read-only mode:** statements that could write are rejected, and the database session is also set to read-only.
