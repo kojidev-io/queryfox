@@ -206,7 +206,7 @@ function About({ onClose }: { onClose: () => void }) {
       <p>
         {APP_NAME} {version}
       </p>
-      <p className="muted">A desktop client for PostgreSQL and MySQL.</p>
+      <p className="muted">A desktop client for PostgreSQL, MySQL, MariaDB and SQLite.</p>
     </Modal>
   );
 }
