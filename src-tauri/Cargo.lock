@@ -3612,7 +3612,7 @@ dependencies = [
 
 [[package]]
 name = "queryfox-desktop"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "fancy-regex",
  "futures-util",
