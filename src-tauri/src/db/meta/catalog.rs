@@ -2,10 +2,13 @@
 
 use serde_json::{Value, json};
 
-use super::{MYSQL_SYSTEM, is_mysql, list, my, number, pg, text};
+use super::{MYSQL_SYSTEM, is_mysql, is_sqlite, list, my, number, pg, sqlite, text};
 use crate::{db::Session, error::AppError};
 
 pub async fn schemas(session: &mut Session) -> Result<Vec<String>, AppError> {
+    if is_sqlite(session) {
+        return Ok(sqlite::schemas());
+    }
     if is_mysql(session) {
         let sql = format!("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME NOT IN {MYSQL_SYSTEM} ORDER BY 1");
         return Ok(my(session, &sql, vec![]).await?.iter().filter_map(|r| text(r, 0)).collect());
@@ -15,6 +18,9 @@ pub async fn schemas(session: &mut Session) -> Result<Vec<String>, AppError> {
 }
 
 pub async fn tables(session: &mut Session, schema: &str) -> Result<Vec<Value>, AppError> {
+    if is_sqlite(session) {
+        return sqlite::tables(session);
+    }
     if is_mysql(session) {
         let sql = "SELECT TABLE_NAME, TABLE_TYPE, TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME";
         let rows = my(session, sql, vec![schema]).await?;
@@ -50,6 +56,9 @@ pub async fn tables(session: &mut Session, schema: &str) -> Result<Vec<Value>, A
 }
 
 pub async fn describe_table(session: &mut Session, schema: &str, table: &str) -> Result<Value, AppError> {
+    if is_sqlite(session) {
+        return sqlite::describe_table(session, table);
+    }
     if is_mysql(session) {
         let sql = "SELECT COLUMN_NAME, COLUMN_TYPE, (IS_NULLABLE = 'YES'), COLUMN_DEFAULT, (COLUMN_KEY = 'PRI')
                    FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION";
@@ -100,6 +109,9 @@ pub async fn describe_table(session: &mut Session, schema: &str, table: &str) ->
 
 /// Constraints (keys, checks) and triggers of one table.
 pub async fn describe_objects(session: &mut Session, schema: &str, table: &str) -> Result<Value, AppError> {
+    if is_sqlite(session) {
+        return sqlite::describe_objects(session, table);
+    }
     if is_mysql(session) {
         let sql = "SELECT tc.CONSTRAINT_NAME, tc.CONSTRAINT_TYPE,
                           GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ','),
@@ -200,6 +212,9 @@ pub async fn describe_objects(session: &mut Session, schema: &str, table: &str) 
 }
 
 pub async fn routines(session: &mut Session, schema: &str) -> Result<Vec<Value>, AppError> {
+    if is_sqlite(session) {
+        return sqlite::routines(session);
+    }
     let routine = |name: Option<String>, kind: &str, args: Option<String>, returns: Option<String>| json!({ "name": name, "kind": kind, "args": args.unwrap_or_default(), "returns": returns });
     if is_mysql(session) {
         let sql = "SELECT r.ROUTINE_NAME, r.ROUTINE_TYPE, CASE WHEN r.ROUTINE_TYPE = 'FUNCTION' THEN r.DTD_IDENTIFIER END,

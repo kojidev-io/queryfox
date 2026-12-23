@@ -2,11 +2,14 @@
 
 use serde_json::{Value, json};
 
-use super::{MAX_COMPLETION_COLUMNS, MYSQL_SYSTEM, is_mysql, list, my, number, pg, text};
+use super::{MAX_COMPLETION_COLUMNS, MYSQL_SYSTEM, is_mysql, is_sqlite, list, my, number, pg, sqlite, text};
 use crate::{db::Session, error::AppError};
 
 /// Columns and foreign keys of one schema, or of every user schema.
 pub async fn completion(session: &mut Session, schema: Option<&str>) -> Result<Value, AppError> {
+    if is_sqlite(session) {
+        return sqlite::completion(session);
+    }
     if is_mysql(session) {
         let only = if schema.is_some() { " AND TABLE_SCHEMA = ?" } else { "" };
         let params: Vec<&str> = schema.into_iter().collect();
@@ -69,6 +72,9 @@ pub async fn completion(session: &mut Session, schema: Option<&str>) -> Result<V
 
 /// Tables of one schema with their keys, for the ER diagram. Views are left out.
 pub async fn schema_model(session: &mut Session, schema: &str) -> Result<Value, AppError> {
+    if is_sqlite(session) {
+        return sqlite::schema_model(session);
+    }
     // (table, column, type, is primary key), ordered by table
     let columns: Vec<(String, String, String, bool)>;
     let key = |table: String, cols: Vec<String>, ref_schema: String, ref_table: String, ref_columns: Vec<String>| json!({ "table": table, "columns": cols, "refSchema": ref_schema, "refTable": ref_table, "refColumns": ref_columns });

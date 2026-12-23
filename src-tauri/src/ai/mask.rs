@@ -88,7 +88,7 @@ impl<'a> Masker<'a> {
     }
 
     pub fn sql(&mut self, text: &str) -> Result<String, AppError> {
-        let re = if self.engine == Engine::Postgres { &*POSTGRES } else { &*MYSQL };
+        let re = if self.engine == Engine::Mysql { &*MYSQL } else { &*POSTGRES };
         let Self { originals, numbers, .. } = self;
         replace(re, text, |caps| {
             let token = &caps[0];

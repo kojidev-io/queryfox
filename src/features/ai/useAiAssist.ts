@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { api, type AiAnswer, type AiLanguage, type AiRequest, type AiSettings } from '../../shared/api';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { api, type AiLanguage, type AiRequest, type AiSettings } from '../../shared/api';
 import { errorMessage } from '../../shared/hooks';
+import { addTurn, clearTurns, getTurns, subscribeTurns } from './chat-history';
 
 type State =
   | { status: 'idle' }
-  | { status: 'busy' }
+  | { status: 'busy'; question?: string }
   | { status: 'preview'; sent: string }
-  | { status: 'done'; answer: AiAnswer; replaces?: string }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string; request?: AiRequest };
 
 const LANGUAGE_KEY = 'queryfox:ai-language';
 const MASK_KEY = 'queryfox:ai-mask';
@@ -19,13 +19,18 @@ function initialLanguage(): AiLanguage {
   return navigator.language.startsWith('id') ? 'id' : 'en';
 }
 
-/** The AI panel of one query tab: whether it is open, and its latest question and answer. */
+const questionOf = (request: AiRequest) => (request.task === 'generate' ? request.prompt : request.task === 'explain' ? 'Explain this statement' : 'Fix this statement');
+
+/** The AI panel of one query tab: whether it is open, the chat of its connection, and what is in progress. */
 export function useAiAssist(connectionId: string, schema?: string) {
   const [open, setOpen] = useState(false);
   /** undefined while unknown, null when the user has not set AI up. */
   const [settings, setSettings] = useState<AiSettings | null | undefined>(undefined);
   const [state, setState] = useState<State>({ status: 'idle' });
   const abort = useRef<AbortController | null>(null);
+  const turns = useSyncExternalStore(subscribeTurns, () => getTurns(connectionId));
+  /** What went to the provider, per turn of this session only: it holds the schema and is large. */
+  const sent = useRef(new Map<string, string>());
   const [language, setLanguageState] = useState(initialLanguage);
 
   function setLanguage(next: AiLanguage) {
@@ -66,12 +71,16 @@ export function useAiAssist(connectionId: string, schema?: string) {
     const ac = new AbortController();
     abort.current = ac;
     setOpen(true);
-    setState({ status: 'busy' });
+    setState({ status: 'busy', question: questionOf(request) });
     try {
       const answer = await api.askAi(connectionId, { ...request, language, mask, schema }, ac.signal);
-      if (!ac.signal.aborted) setState({ status: 'done', answer, replaces: request.task === 'fix' ? request.sql : undefined });
+      if (ac.signal.aborted) return;
+      const id = crypto.randomUUID();
+      sent.current.set(id, answer.sent);
+      addTurn(connectionId, { id, question: questionOf(request), text: answer.text, sql: answer.sql, omitted: answer.omitted, replaces: request.task === 'fix' ? request.sql : undefined });
+      setState({ status: 'idle' });
     } catch (err) {
-      if (!ac.signal.aborted) setState({ status: 'error', message: errorMessage(err) });
+      if (!ac.signal.aborted) setState({ status: 'error', message: errorMessage(err), request });
     }
   }
 
@@ -80,7 +89,7 @@ export function useAiAssist(connectionId: string, schema?: string) {
     setState({ status: 'idle' });
   }
 
-  return { open, toggle: () => setOpen((v) => !v), settings, setSettings, language, setLanguage, mask, setMask, state, ask, preview, cancel };
+  return { open, toggle: () => setOpen((v) => !v), settings, setSettings, language, setLanguage, mask, setMask, state, ask, preview, cancel, turns, sentFor: (id: string) => sent.current.get(id), clear: () => (cancel(), clearTurns(connectionId)) };
 }
 
 export type AiAssist = ReturnType<typeof useAiAssist>;

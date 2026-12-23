@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{borrow::Cow, time::Duration};
 
 use mysql_async::{
     Params, Value as Cell,
@@ -125,19 +125,28 @@ pub(super) async fn run(session: &mut Session, request: &Request<'_>, canceller:
         conn.query_drop("START TRANSACTION READ ONLY").await.map_err(mysql_failed)?;
     }
 
+    // The plan button asks for MySQL's tree format, which MariaDB does not have.
+    let mut sql = Cow::Borrowed(request.sql);
+    if let Some(rest) = request.sql.strip_prefix("EXPLAIN FORMAT=TREE ") {
+        let version: Option<String> = conn.query_first("SELECT VERSION()").await.map_err(mysql_failed)?;
+        if version.is_some_and(|v| v.contains("MariaDB")) {
+            sql = Cow::Owned(format!("EXPLAIN {rest}"));
+        }
+    }
+
     let run = async {
         // A prepared statement can only hold one statement, whereas this client's text protocol
         // would happily run several.
-        match conn.prep(request.sql).await {
+        match conn.prep(sql.as_ref()).await {
             Ok(prepared) => {
                 collect(conn.exec_iter(&prepared, positional(&request.params)).await.map_err(mysql_failed)?, request, canceller).await
             }
             // Some statements cannot be prepared. Those go as text, after checking there is only one.
             Err(mysql_async::Error::Server(e)) if e.code == 1295 => {
-                if sql::has_second_statement(request.sql, Engine::Mysql) {
+                if sql::has_second_statement(sql.as_ref(), Engine::Mysql) {
                     return Err(failed("failed", "Run one statement at a time.", None));
                 }
-                collect(conn.query_iter(request.sql).await.map_err(mysql_failed)?, request, canceller).await
+                collect(conn.query_iter(sql.as_ref()).await.map_err(mysql_failed)?, request, canceller).await
             }
             Err(e) => Err(mysql_failed(e)),
         }

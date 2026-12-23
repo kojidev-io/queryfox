@@ -6,7 +6,7 @@ import {
   BookmarkIcon, CloseIcon, DatabaseIcon, EditIcon, FunctionIcon, MoonIcon, PlugIcon, PlusIcon,
   SidebarIcon, SlidersIcon, SparkIcon, SunIcon, TableIcon, TerminalIcon, TrashIcon, UnplugIcon,
 } from '../shared/icons';
-import { DIALECTS } from '../shared/dialect';
+import { fileName, DIALECTS } from '../shared/dialect';
 import type { Theme } from './theme';
 
 const engineName = (c: Connection) => DIALECTS[c.engine].label;
@@ -78,7 +78,7 @@ export function Commands(props: PaletteProps) {
       id: `query-${c.id}`,
       group: 'New SQL query',
       label: c.name,
-      description: `${engineName(c)} · ${c.host}`,
+      description: `${engineName(c)} · ${c.engine === 'sqlite' ? fileName(c.database) : c.host}`,
       icon: <TerminalIcon />,
       keywords: ['sql', 'query', c.database],
       onSelect: () => props.onQuery(c),

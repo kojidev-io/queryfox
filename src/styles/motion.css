@@ -1,0 +1,26 @@
+/* ---- motion: short and small, and none for people who ask for less ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .ai-panel { animation: qf-from-right .22s ease-out; }
+  .ai-bubble, .ai-turn > :not(.ai-bubble) { animation: qf-rise .28s ease-out both; }
+  .ai-bubble.is-ai { animation-delay: .06s; }
+  .result-panel > *, .data-panel > .data-toolbar[role="status"] { animation: qf-rise .2s ease-out; }
+  /* The rest of the app. Large areas only fade: moving them would shift what is being read. */
+  .tab-panel, .side-body, .data-panel, .center-inline { animation: qf-fade .22s ease-out; }
+  .node-row, .tab { animation: qf-from-left .18s ease-out; }
+  .empty-wrap, .main > .pad, .view-head, .data-toolbar, .statusbar-path { animation: qf-rise .25s ease-out; }
+  .node-row, .tab, .tab-close, .sort-head, .side-body [role="treeitem"] { transition: background-color .15s, color .15s, opacity .15s; }
+  button:not(:disabled):active { transform: scale(.97); }
+  button { transition: transform .1s, background-color .15s, border-color .15s, color .15s; }
+}
+.ai-dots { display: inline-flex; gap: 4px; }
+.ai-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-primary-ring); }
+@media (prefers-reduced-motion: no-preference) {
+  .ai-dots i { animation: qf-bounce 1s infinite ease-in-out; }
+  .ai-dots i:nth-child(2) { animation-delay: .15s; }
+  .ai-dots i:nth-child(3) { animation-delay: .3s; }
+}
+@keyframes qf-from-right { from { opacity: 0; transform: translateX(16px); } }
+@keyframes qf-fade { from { opacity: 0; } }
+@keyframes qf-from-left { from { opacity: 0; transform: translateX(-6px); } }
+@keyframes qf-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes qf-bounce { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-4px); } }

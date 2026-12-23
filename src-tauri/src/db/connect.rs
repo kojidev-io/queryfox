@@ -1,12 +1,15 @@
 //! Opening database sessions.
 
-use std::time::Duration;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use mysql_async::prelude::Queryable;
 
 use super::{
     Conn, Session,
-    errors::{failure, mysql_error, postgres_error},
+    errors::{failure, mysql_error, postgres_error, sqlite_error},
     tunnel,
 };
 use crate::{
@@ -26,11 +29,30 @@ pub async fn connect(target: &Target, password: &str, ssh: Option<&SshParams>) -
         let conn = match target.engine {
             Engine::Postgres => connect_postgres(target, password, local).await?,
             Engine::Mysql => connect_mysql(target, password, local).await?,
+            Engine::Sqlite => open_sqlite(target)?,
         };
         Ok::<_, AppError>((conn, tunnel))
     };
     let (conn, tunnel) = tokio::time::timeout(CONNECT_TIMEOUT, attempt).await.unwrap_or_else(|_| Err(failure("timeout")))?;
     Ok(Session { conn, read_only: target.read_only, database: target.database.clone(), broken: false, tunnel })
+}
+
+/// Opens an existing file; a missing one is an error, never created empty.
+fn open_sqlite(t: &Target) -> Result<Conn, AppError> {
+    use rusqlite::{OpenFlags, limits::Limit};
+
+    let access = if t.read_only { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE };
+    let conn = rusqlite::Connection::open_with_flags(&t.database, access | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(sqlite_error)?;
+    // Opening is lazy: this fails now for a file that is not a database.
+    conn.query_row("PRAGMA schema_version", [], |_| Ok(())).map_err(sqlite_error)?;
+    if t.read_only {
+        // "VACUUM INTO" and ATTACH could otherwise reach other files.
+        conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0).map_err(sqlite_error)?;
+    } else {
+        conn.pragma_update(None, "foreign_keys", true).map_err(sqlite_error)?;
+    }
+    let interrupt = Arc::new(conn.get_interrupt_handle());
+    Ok(Conn::Sqlite { conn: Arc::new(Mutex::new(conn)), interrupt })
 }
 
 /// `tunnel` is the local port to dial instead; TLS is still checked against the real host name.

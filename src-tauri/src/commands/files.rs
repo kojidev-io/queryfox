@@ -23,3 +23,13 @@ pub async fn save_file(app: AppHandle, window: WebviewWindow, name: String, cont
     });
     task.await.map_err(|e| failed(e.to_string()))?.map_err(failed)
 }
+
+/// Asks for a SQLite file. None when the user closes the dialog.
+#[tauri::command]
+pub async fn pick_database_file(app: AppHandle, window: WebviewWindow) -> Result<Option<String>, AppError> {
+    let dialog =
+        app.dialog().file().set_parent(&window).add_filter("SQLite", &["db", "sqlite", "sqlite3", "db3"]).add_filter("All files", &["*"]);
+    let task = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file());
+    let chosen = task.await.map_err(|e| AppError::new(500, "open_failed", format!("Could not open the file dialog: {e}")))?;
+    Ok(chosen.and_then(|f| f.into_path().ok()).map(|p| p.display().to_string()))
+}

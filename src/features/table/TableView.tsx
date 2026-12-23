@@ -1,7 +1,7 @@
 import { Alert, Button, Spinner, Tabs, TabsList, TabsTrigger } from '@pradnyakuswara/ui';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, type Connection, type RowFilter } from '../../shared/api';
-import type { TableSelection } from '../connections/Explorer';
+import type { TableSelection } from '../connections/explorer/Explorer';
 import { useAsync } from '../../shared/hooks';
 import { RefreshIcon, TerminalIcon } from '../../shared/icons';
 import { DataGrid } from './DataGrid';

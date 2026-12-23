@@ -1,0 +1,36 @@
+/* ---- dialogs ---- */
+.form-grid { display: grid; gap: var(--space-4); }
+.row-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+.row-field { display: grid; gap: var(--space-1); }
+.row-field.is-wide { grid-column: 1 / -1; }
+.row-field-head { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
+.row-field-head label { color: var(--text-primary); font-weight: 600; }
+.row-field-head .muted { font-size: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+.summary { display: grid; gap: var(--space-2); margin: 0; font-size: 13px; }
+.summary > div { display: grid; grid-template-columns: 130px 1fr; gap: var(--space-2); }
+.summary dt { color: var(--text-muted); }
+.summary dd { margin: 0; word-break: break-all; }
+.host-port { display: grid; grid-template-columns: 1fr 110px; gap: var(--space-4); }
+.dialog-actions { display: flex; align-items: center; gap: var(--space-2); width: 100%; }
+
+@media (max-width: 960px) {
+  .query-actions kbd { display: none; }
+}
+
+@media (max-width: 720px) {
+  .body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .side-resizer { display: none; }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--border-color); max-height: 40vh; }
+  .two, .host-port, .row-form { grid-template-columns: 1fr; }
+}
+
+/* Compact icon buttons inside tree rows so long connection names keep room. */
+.node-actions button { min-width: 0; height: 26px; padding: 0 6px; }
+
+/* Touch devices have no hover: always show the row actions there. */
+@media (hover: none) {
+  .node-actions { position: static; transform: none; margin-left: auto; background: none; opacity: 1; pointer-events: auto; }
+}
+/* Same as the table tabs: the underline must not give the list a scrollbar. */
+#connection-form [role="tablist"] { overflow: hidden; }

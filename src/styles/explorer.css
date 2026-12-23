@@ -1,0 +1,57 @@
+/* ---- explorer tree ---- */
+.explorer-search { position: sticky; top: 0; z-index: 2; padding: var(--space-2) 0; background: var(--bg-sidebar); }
+.explorer-search input { height: 30px; font-size: 13px; }
+.explorer [class*="Tree_row"] { min-height: 28px; font-size: 13px; }
+.explorer [class*="Tree_selected"] { font-weight: 600; }
+.explorer [class*="Tree_group"] { position: relative; }
+.explorer [class*="Tree_group"]::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--guide, 11px); border-left: 1px solid var(--border-subtle); pointer-events: none; }
+.explorer [class*="Tree_group"] [class*="Tree_group"] { --guide: 25px; }
+.explorer [class*="Tree_group"] [class*="Tree_group"] [class*="Tree_group"] { --guide: 39px; }
+.explorer [class*="Tree_group"] [class*="Tree_group"] [class*="Tree_group"] [class*="Tree_group"] { --guide: 53px; }
+/* The wrappers around a connection row must fill the label so actions sit at the far right. */
+.explorer [class*="Tree_label"] > span, .explorer [class*="ContextMenu_area"] { display: block; min-width: 0; }
+.explorer [class*="Tree_label"] > .node-row { display: flex; }
+.conn-name { font-weight: 600; }
+.node-meta { margin-left: auto; font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.node-on { min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1 !important; }
+.side-title .node-meta { margin-left: 0; }
+.node-lock { display: inline-flex; margin-left: auto; color: var(--text-muted); }
+.node-lock svg { width: 13px; height: 13px; }
+.obj-icon { display: inline-flex; }
+.obj-icon svg { width: 14px; height: 14px; }
+.obj-icon.is-schema { color: var(--ui-warning, #b7791f); }
+.obj-icon.is-folder { color: var(--text-muted); }
+.obj-icon.is-routine { color: var(--ui-success, #2f855a); }
+.obj-icon.is-view { color: var(--ui-primary, #2b5c8f); }
+.engine-tile { display: inline-block; width: 20px; font-family: var(--font-mono); font-size: 11px; font-weight: 500; text-align: center; color: var(--ui-primary-text); }
+.engine-tile.is-mysql { color: var(--ui-warning-text); }
+.explorer-search { display: flex; align-items: center; gap: var(--space-1); }
+.explorer-search > :first-child { flex: 1; min-width: 0; }
+.explorer-note { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.favorites { margin: var(--space-2) 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-color); }
+.favorites ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
+.favorites li { display: flex; align-items: center; border-radius: var(--radius-md); }
+.favorites li:hover { background: var(--bg-subtle); }
+.favorite { all: unset; display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; padding: 4px var(--space-1); font-size: 13px; cursor: pointer; }
+.favorite:focus-visible { outline: 2px solid var(--ui-primary-ring); }
+.favorites li > button:last-child { opacity: 0; min-width: 0; padding: 0 6px; }
+.favorites li:hover > button:last-child, .favorites li:focus-within > button:last-child { opacity: 1; }
+.node-group { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.node-group.env-development { color: var(--ui-success); }
+.node-group.env-staging { color: var(--ui-warning-text); }
+.node-group.env-production { color: var(--ui-danger); }
+.engine-tile.is-sqlite { color: var(--ui-info); }
+.file-row { display: flex; align-items: flex-end; gap: var(--space-2); }
+.file-row > :first-child { flex: 1; min-width: 0; }
+.conn-dot { width: 7px; height: 7px; margin-left: auto; }
+.conn-dot:not(.is-on) { visibility: hidden; }
+.env-badge + .conn-dot, .node-lock + .conn-dot { margin-left: 0; }
+.node-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; width: 100%; }
+.node-row > * { flex-shrink: 0; }
+.node-row > .node-name { flex-shrink: 1; }
+.node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Collapsed to zero width (not display:none) so the buttons stay reachable by keyboard; focus expands them. */
+/* Overlaid on the right of the row so showing them never squeezes the name. Still keyboard-reachable (opacity, not display). */
+.node-row { position: relative; }
+.node-actions { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; padding-left: var(--space-1); background: var(--bg-subtle); border-radius: var(--radius-md); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.node-row:hover .node-actions, .node-row:focus-within .node-actions { opacity: 1; pointer-events: auto; }

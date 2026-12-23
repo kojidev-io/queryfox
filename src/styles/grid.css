@@ -1,0 +1,24 @@
+/* Dense, DBeaver-like grids: 24px rows, 12px text, tight cell padding. */
+.compact-grid [class*="Table_th"], .compact-grid [class*="Table_td"] { padding: 0 12px !important; height: 32px; line-height: 30px; font-size: 13px; }
+.compact-grid [class*="Table_scroll"] { border-radius: 0; border-left: 0; border-right: 0; }
+.compact-grid [class*="Table_th"] { font-family: var(--font-mono); }
+.compact-grid .cell-text { font-size: 13px; max-width: 100%; }
+/* The column widths are set on the table itself; never let it end short of the panel. */
+.compact-grid table { min-width: 100%; }
+.compact-grid .cell-null { font-size: 12px; }
+.compact-grid button { height: 26px; min-width: 0; padding: 0 8px; font-size: 12px; }
+.compact-grid .cell-input { height: 26px; padding: 0 6px; }
+.compact-grid td:has(.is-picker) { overflow: visible; }
+.grid-cell:has(.is-picker) { position: relative; }
+.cell-input-wrap.is-picker { position: absolute; top: 50%; left: 0; transform: translateY(-50%); z-index: 5; display: flex; align-items: center; gap: var(--space-1); width: max-content; padding: 2px; background: var(--bg-elevated); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
+.is-picker .cell-input { width: 210px; }
+.tab-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.tab-body[hidden] { display: none; }
+/* The caption names the table for screen readers; on screen the status bar already says it. */
+.compact-grid caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.query-actions kbd { background: transparent; border-color: currentColor; box-shadow: none; color: inherit; opacity: 0.75; }
+/* The section tabs never scroll: the underline sits 1px outside the list, which showed a scrollbar. */
+.table-view [role="tablist"] { flex: none; overflow: hidden; }
+.table-view > :not(.table-pane):not([role="alert"]) { flex: none; }
+.table-view > .source-box { flex: 1; }
+.cell-name { display: inline-flex; align-items: center; gap: var(--space-2); }

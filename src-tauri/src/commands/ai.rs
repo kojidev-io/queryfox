@@ -93,7 +93,11 @@ async fn ask(store: &Store, sessions: &Sessions, id: &str, request: AiRequest) -
         store.ai_config()?.ok_or_else(|| AppError::new(409, "ai_not_configured", "Set up an AI provider first (AI settings)."))?;
 
     let scope = request.schema.as_deref();
-    let default_schema = scope.unwrap_or(if target.engine == Engine::Postgres { "public" } else { &target.database });
+    let default_schema = scope.unwrap_or(match target.engine {
+        Engine::Postgres => "public",
+        Engine::Mysql => &target.database,
+        Engine::Sqlite => "main",
+    });
     let hint = match &task {
         Task::Generate { prompt } => prompt,
         Task::Explain { sql } | Task::Fix { sql, .. } => sql,

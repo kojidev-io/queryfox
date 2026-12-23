@@ -12,7 +12,13 @@ fn language_name(code: &str) -> &'static str {
 }
 
 pub fn system_prompt(engine: Engine, database: &str, read_only: bool, language: &str, schema: Option<&str>) -> String {
-    let name = if engine == Engine::Postgres { "PostgreSQL" } else { "MySQL" };
+    let name = match engine {
+        Engine::Postgres => "PostgreSQL",
+        Engine::Mysql => "MySQL",
+        Engine::Sqlite => "SQLite",
+    };
+    // A file's folders say things about the user; only its name is sent.
+    let database = if engine == Engine::Sqlite { database.rsplit(['/', '\\']).next().unwrap_or_default() } else { database };
     let language = language_name(language);
     let mut lines = vec![format!("You help the user of a {name} database client with SQL. The current database is \"{database}\".")];
     if let Some(schema) = schema {
@@ -27,9 +33,10 @@ pub fn system_prompt(engine: Engine, database: &str, read_only: bool, language: 
             "Write statements that change data only when the user clearly asks for a change."
         }
         .to_owned(),
-        "When you give SQL, give exactly one statement in a single ```sql code block, then at most a few sentences about it.".to_owned(),
+        "When you give SQL, give exactly one statement in a single ```sql code block and no other code block.".to_owned(),
+        "Answer like an experienced database engineer. Start with one sentence that says what the result is. Then, only where they apply, add short points on how it works, what you assumed, and risks or performance, such as a full scan or a missing index you can see is missing from the schema. Stay brief: no filler and no repeating the question.".to_owned(),
         format!("Write every explanation in {language}, whatever language appears in the schema, the SQL or the request."),
-        "Write plain text with no Markdown (no headings, bold or bullet symbols); the only exception is the ```sql block.".to_owned(),
+        "Format with light Markdown only: short paragraphs, \"- \" lists, **bold** for warnings and `backticks` for table and column names. No headings, tables or links.".to_owned(),
     ]);
     lines.join("\n")
 }

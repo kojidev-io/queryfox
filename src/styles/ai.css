@@ -1,0 +1,43 @@
+/* ---- AI assistant ---- */
+.query-body { display: flex; flex: 1; min-height: 0; }
+.query-work { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.ai-panel { position: relative; flex: none; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border-color); background: var(--bg-subtle); }
+.ai-resize { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 2; width: 5px; cursor: col-resize; touch-action: none; }
+.ai-resize:hover, .ai-resize:active, .ai-resize:focus-visible { background: var(--ui-primary-ring); outline: none; }
+.ai-note { margin: 0; font-size: 12px; }
+.ai-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-color); }
+.ai-title { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 600; }
+.ai-language { width: 130px; flex: none; }
+.ai-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3); }
+.ai-empty { display: grid; justify-items: start; gap: var(--space-2); margin: 0; font-size: 13px; }
+.ai-empty p { margin: 0; }
+.ai-busy { display: flex; align-items: center; gap: var(--space-2); }
+.ai-ask { display: grid; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--border-color); }
+.ai-ask-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
+.ai-privacy { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 12px; }
+.ai-privacy label { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.ai-sent summary { cursor: pointer; font-size: 12px; color: var(--text-muted); }
+.ai-sent .confirm-sql { margin-top: var(--space-2); }
+.ai-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 12px; color: var(--text-muted); }
+.ai-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-suggestion { display: grid; gap: var(--space-2); min-width: 0; }
+.ai-turn { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); font-size: 13px; }
+.ai-bubble { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: var(--space-2) var(--space-3); border-radius: 14px; }
+.ai-bubble.is-user { justify-self: end; max-width: 85%; border-bottom-right-radius: 4px; background: var(--ui-primary-subtle); white-space: pre-wrap; word-break: break-word; }
+.ai-bubble.is-ai { justify-self: start; max-width: 100%; border: 1px solid var(--border-color); border-bottom-left-radius: 4px; background: var(--bg-surface); }
+.ai-turn .confirm-sql { margin: 0; max-height: none; }
+.ai-answer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.ai-text { display: grid; gap: var(--space-2); margin: 0; word-break: break-word; line-height: 1.55; color: var(--text-primary); }
+.ai-text p { margin: 0; white-space: pre-wrap; }
+.ai-text ul, .ai-text ol { margin: 0; padding-left: 18px; }
+.ai-text li + li { margin-top: var(--space-1, 4px); }
+.ai-text code { padding: 0 4px; border-radius: 4px; background: var(--ui-primary-subtle); font-family: var(--font-mono); font-size: 12px; }
+.ai-text .confirm-sql { margin: 0; }
+/* No room for a column: the assistant goes under the editor and results. */
+@media (max-width: 1000px) {
+  .query-body { flex-direction: column; }
+  .ai-resize { display: none; }
+  .ai-panel { width: auto !important; height: 55%; border-left: none; border-top: 1px solid var(--border-color); }
+}
+.ai-model-row { display: flex; align-items: flex-end; gap: var(--space-2); }
+.ai-model-row > :first-child { flex: 1; min-width: 0; }

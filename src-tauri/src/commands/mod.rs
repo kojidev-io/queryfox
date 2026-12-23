@@ -19,7 +19,7 @@ use tokio::sync::{Notify, OwnedMutexGuard};
 use crate::{
     db::{self, Session},
     error::AppError,
-    store::{Store, Target},
+    store::{Engine, Store, Target},
 };
 
 type Slot = Arc<tokio::sync::Mutex<Option<Session>>>;
@@ -48,7 +48,9 @@ impl Sessions {
 /// Opens a new session for a saved connection, through its tunnel if it has one.
 async fn connect_saved(store: &Store, id: &str, target: &Target) -> Result<Session, AppError> {
     let ssh = store.ssh_params(id)?;
-    let session = db::connect(target, &store.password(id)?, ssh.as_ref()).await?;
+    // A database file has no password to look up.
+    let password = if target.engine == Engine::Sqlite { String::new() } else { store.password(id)? };
+    let session = db::connect(target, &password, ssh.as_ref()).await?;
     if let Some(fingerprint) = session.tunnel.as_ref().and_then(|t| t.new_fingerprint.as_deref()) {
         store.pin_fingerprint(id, fingerprint)?;
     }

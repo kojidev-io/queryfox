@@ -35,6 +35,17 @@ fn io_code(e: &std::io::Error) -> &'static str {
     }
 }
 
+pub fn sqlite_error(e: rusqlite::Error) -> AppError {
+    log::warn!("sqlite: {e:?}");
+    let message = match e.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::CannotOpen) => "The database file could not be opened. Check that it still exists.",
+        Some(rusqlite::ErrorCode::NotADatabase) => "That file is not a SQLite database.",
+        Some(rusqlite::ErrorCode::DatabaseBusy) => "The database file is locked by another program.",
+        _ => "Could not read the database file.",
+    };
+    AppError::new(502, "connection_failed", message)
+}
+
 pub fn postgres_error(e: tokio_postgres::Error) -> AppError {
     log::warn!("postgres: {e:?}");
     let code = match e.code().map(|c| c.code()) {

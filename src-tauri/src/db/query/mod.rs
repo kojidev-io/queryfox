@@ -3,6 +3,7 @@
 mod apply;
 mod mysql;
 mod postgres;
+mod sqlite;
 
 use std::{
     future::Future,
@@ -99,6 +100,7 @@ pub async fn execute(session: &mut Session, request: Request<'_>, stop: &Notify)
     let (outcome, stopped) = match session.engine() {
         Engine::Postgres => postgres::run(session, &request, &canceller, stop).await?,
         Engine::Mysql => mysql::run(session, &request, &canceller, stop).await?,
+        Engine::Sqlite => sqlite::run(session, &request, &canceller, stop).await?,
     };
     // A write that finished despite the cancel did happen, and must not be reported as cancelled.
     if let Some(why) = stopped

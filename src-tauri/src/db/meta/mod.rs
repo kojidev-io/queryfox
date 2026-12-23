@@ -3,6 +3,7 @@
 mod catalog;
 mod definitions;
 mod model;
+mod sqlite;
 
 use mysql_async::{Params, Row, prelude::Queryable};
 use tokio_postgres::types::ToSql;
@@ -40,6 +41,10 @@ fn number(row: &Row, i: usize) -> Option<i64> {
 
 fn list(joined: Option<String>) -> Vec<String> {
     joined.map(|s| s.split(',').map(str::to_owned).collect()).unwrap_or_default()
+}
+
+fn is_sqlite(session: &Session) -> bool {
+    matches!(session.conn, Conn::Sqlite { .. })
 }
 
 fn is_mysql(session: &Session) -> bool {

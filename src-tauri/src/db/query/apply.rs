@@ -9,6 +9,7 @@ use super::{
     failed,
     mysql::{mysql_failed, positional},
     postgres::postgres_failed,
+    sqlite::sqlite_failed,
 };
 use crate::{
     db::{Conn, Session},
@@ -45,6 +46,17 @@ pub async fn apply(session: &mut Session, statements: &[Planned], timeout: Durat
                 let _ = client.batch_execute("ROLLBACK").await;
             }
             outcome
+        }
+        Conn::Sqlite { conn, .. } => {
+            let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
+            // Rolled back when dropped without a commit.
+            let tx = conn.unchecked_transaction().map_err(sqlite_failed)?;
+            for statement in statements {
+                if tx.execute(&statement.sql, rusqlite::params_from_iter(&statement.params)).map_err(sqlite_failed)? != 1 {
+                    return Err(conflict());
+                }
+            }
+            tx.commit().map_err(sqlite_failed)
         }
         Conn::Mysql { conn, .. } => {
             let begin = if read_only { "START TRANSACTION READ ONLY" } else { "START TRANSACTION" };

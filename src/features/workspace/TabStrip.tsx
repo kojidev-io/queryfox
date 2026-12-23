@@ -2,6 +2,7 @@ import { Button, DropdownMenu, Modal } from '@pradnyakuswara/ui';
 import { useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import { CloseIcon, DatabaseIcon, FunctionIcon, MoreIcon, PlusIcon, TableIcon, TerminalIcon, SchemaIcon } from '../../shared/icons';
 import type { Connection } from '../../shared/api';
+import { addressOf } from '../../shared/dialect';
 import { useHiddenTabs } from './useHiddenTabs';
 import type { Tab } from './useTabs';
 
@@ -175,7 +176,7 @@ export function TabStrip({ tabs, activeId, connectionName, environment, onActiva
           {tip.tab.kind === 'query' && tip.tab.schema !== undefined && <span>Schema {tip.tab.schema} only</span>}
           {tipConnection && (
             <span>
-              {tipConnection.host}:{tipConnection.port}
+              {addressOf(tipConnection)}
               {tipConnection.database && `/${tipConnection.database}`}
               {tipConnection.environment && ` · ${tipConnection.environment}`}
             </span>

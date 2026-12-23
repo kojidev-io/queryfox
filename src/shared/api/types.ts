@@ -28,7 +28,7 @@ export interface AiAnswer {
   model: string;
 }
 
-export type Engine = 'postgres' | 'mysql';
+export type Engine = 'postgres' | 'mysql' | 'sqlite';
 export type SslMode = 'disable' | 'require' | 'verify-full';
 
 export type SshAuthMethod = 'password' | 'key';
