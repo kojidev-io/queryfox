@@ -1,19 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useToast } from '@pradnyakuswara/ui';
+import { useRef, useState } from 'react';
 import { api, type RowFilter } from '../../shared/api';
+import { errorMessage } from '../../shared/hooks';
 
-/** Rows passing the filters, written out; null while unknown or when the database is too slow to say. */
-export function useRowCount(connectionId: string, schema: string, table: string, filters: RowFilter[], version: number): string | null {
-  const [total, setTotal] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    setTotal(null);
-    api.countRows(connectionId, schema, table, filters).then(
-      (r) => live && r.total !== null && setTotal(BigInt(r.total).toLocaleString('en')),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [connectionId, schema, table, filters, version]);
-  return total;
+/**
+ * Counts the rows passing the filters, only when asked: on a large table that is slow. `total` is
+ * null until counted, and again once the filters or `version` change.
+ */
+export function useRowCount(connectionId: string, schema: string, table: string, filters: RowFilter[], version: number) {
+  const { toast } = useToast();
+  const key = JSON.stringify([connectionId, schema, table, filters, version]);
+  const [result, setResult] = useState<{ key: string; total: string | null }>();
+  const [counting, setCounting] = useState<string | null>(null);
+  // Answers for filters that are no longer shown are dropped.
+  const shown = useRef(key);
+  shown.current = key;
+
+  function count() {
+    setCounting(key);
+    api
+      .countRows(connectionId, schema, table, filters)
+      .then(
+        (r) => setResult({ key, total: r.total === null ? null : BigInt(r.total).toLocaleString('en') }),
+        (err) => {
+          if (shown.current === key) toast({ variant: 'danger', title: 'Could not count the rows', description: errorMessage(err) });
+        },
+      )
+      .finally(() => setCounting((current) => (current === key ? null : current)));
+  }
+
+  return { total: result?.key === key ? result.total : null, counting: counting === key, count };
 }

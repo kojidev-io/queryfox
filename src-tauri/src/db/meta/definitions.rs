@@ -2,7 +2,7 @@
 
 use mysql_async::{Row, prelude::Queryable};
 
-use super::{is_mysql, my, number, pg, tables, text};
+use super::{is_mysql, is_sqlite, my, number, pg, sqlite, tables, text};
 use crate::{
     db::{Conn, Session, mysql_error, quote_mysql},
     error::AppError,
@@ -10,6 +10,9 @@ use crate::{
 
 /// CREATE statement(s) for a table or view; None when it does not exist.
 pub async fn table_ddl(session: &mut Session, schema: &str, table: &str) -> Result<Option<String>, AppError> {
+    if is_sqlite(session) {
+        return sqlite::table_ddl(session, table);
+    }
     if is_mysql(session) {
         if tables(session, schema).await?.iter().all(|t| t["name"] != table) {
             return Ok(None);
@@ -60,6 +63,9 @@ pub async fn routine_definition(
     kind: &str,
     args: &str,
 ) -> Result<Option<String>, AppError> {
+    if is_sqlite(session) {
+        return sqlite::definition(session, name, kind);
+    }
     if is_mysql(session) {
         if kind == "index" {
             let sql = "SELECT COLUMN_NAME, NON_UNIQUE FROM information_schema.STATISTICS

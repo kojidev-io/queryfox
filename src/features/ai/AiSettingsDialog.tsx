@@ -1,5 +1,5 @@
 import { Alert, Button, Input, Modal, Select, Spinner } from '@pradnyakuswara/ui';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type AiModel, type AiProviderName, type AiSettings, type AiTarget } from '../../shared/api';
 import { errorMessage } from '../../shared/hooks';
 
@@ -20,6 +20,10 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose: () => void; on
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState<'models' | 'save' | 'remove' | null>(null);
 
+  const [removing, setRemoving] = useState(false);
+  // Counts changes of where the models come from, so a late list for an earlier choice is dropped.
+  const source = useRef(0);
+
   useEffect(() => {
     api.getAiSettings().then(
       (s) => {
@@ -29,6 +33,12 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose: () => void; on
         setBaseUrl(s.baseUrl);
         setModel(s.model);
         setPreset(presetOf(s.provider, s.baseUrl));
+        // The saved service can be listed straight away; if it cannot, the model ID stays typeable.
+        const asked = source.current;
+        api.listAiModels({ provider: s.provider, baseUrl: s.baseUrl }).then(
+          (list) => asked === source.current && list.some((m) => m.id === s.model) && setModels(list),
+          () => undefined,
+        );
       },
       (err) => {
         setSaved(null);
@@ -50,7 +60,9 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose: () => void; on
     setBaseUrl(next.baseUrl);
     // A key typed for one service must not be sent to another.
     setApiKey('');
+    source.current++;
     setModels([]);
+    setRemoving(false);
     setModel(saved?.provider === next.provider && saved.baseUrl === next.baseUrl ? saved.model : '');
     setError(null);
   }
@@ -106,8 +118,8 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose: () => void; on
       footer={
         <div className="dialog-actions">
           {saved && (
-            <Button variant="ghost" onClick={() => void remove()} isLoading={busy === 'remove'} disabled={busy !== null}>
-              Remove
+            <Button variant="ghost" onClick={() => (removing ? void remove() : setRemoving(true))} isLoading={busy === 'remove'} disabled={busy !== null}>
+              {removing ? 'Click again to remove' : 'Remove'}
             </Button>
           )}
           <span className="grow" />
@@ -133,6 +145,7 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose: () => void; on
             onValueChange={changePreset}
             options={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
           />
+          <p className="muted ai-note">{PRESETS.find((p) => p.id === preset)?.hint}</p>
           {provider === 'openai' && (
             <Input
               label="Base URL"
@@ -140,6 +153,7 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose: () => void; on
               value={baseUrl}
               onValueChange={(v) => {
                 setBaseUrl(v);
+                source.current++;
                 setModels([]);
               }}
               placeholder="https://api.openai.com/v1"
@@ -156,6 +170,7 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose: () => void; on
             value={apiKey}
             onValueChange={(v) => {
               setApiKey(v);
+              source.current++;
               setModels([]);
             }}
             placeholder={keepsKey ? `Saved${saved?.keyHint ? ` (ends in ${saved.keyHint})` : ''}. Type to replace it.` : ''}

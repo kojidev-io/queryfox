@@ -65,7 +65,10 @@ async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest
     let statement = sql::classify(&request.sql, target.engine);
 
     // Checked before asking for confirmation, so nobody approves a statement that is then refused.
-    if let Some(schema) = &request.schema {
+    // A database file has a single schema, so there is nothing to keep the editor inside.
+    if let Some(schema) = &request.schema
+        && target.engine != Engine::Sqlite
+    {
         let mut live = open(store, sessions, id).await?;
         let scope = scope_of(session(&mut live)?, target.engine, schema).await?;
         if let Some(reason) = sql::scope_violation(&request.sql, target.engine, &scope) {

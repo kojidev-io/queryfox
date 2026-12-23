@@ -20,6 +20,8 @@ pub fn skeleton(
     on_code: &mut dyn FnMut(usize),
 ) -> String {
     let mysql = engine == Engine::Mysql;
+    let postgres = engine == Engine::Postgres;
+    let sqlite = engine == Engine::Sqlite;
     let s: Vec<char> = sql.chars().collect();
     let n = s.len();
     let at = |i: usize| s.get(i).copied();
@@ -60,7 +62,7 @@ pub fn skeleton(
             let mut depth = 1;
             i += 2;
             while i < n && depth > 0 {
-                if !mysql && s[i] == '/' && at(i + 1) == Some('*') {
+                if postgres && s[i] == '/' && at(i + 1) == Some('*') {
                     depth += 1;
                     i += 2;
                 } else if s[i] == '*' && at(i + 1) == Some('/') {
@@ -80,12 +82,22 @@ pub fn skeleton(
             continue;
         }
 
-        if c == '\'' || c == '"' || (mysql && c == '`') {
+        // SQLite also quotes names in [brackets].
+        if sqlite && c == '[' {
+            while i < n && s[i] != ']' {
+                i += 1;
+            }
+            i += 1;
+            out.push_str("[]");
+            continue;
+        }
+
+        if c == '\'' || c == '"' || ((mysql || sqlite) && c == '`') {
             // PostgreSQL only escapes with a backslash inside E'...'.
             let escapes = if mysql {
                 c != '`'
             } else {
-                c == '\'' && i > 0 && matches!(s[i - 1], 'E' | 'e') && !is_word(i.checked_sub(2).and_then(at))
+                postgres && c == '\'' && i > 0 && matches!(s[i - 1], 'E' | 'e') && !is_word(i.checked_sub(2).and_then(at))
             };
             let start = i;
             i += 1;
@@ -115,7 +127,7 @@ pub fn skeleton(
         }
 
         // Dollar quoting: $$ ... $$ or $tag$ ... $tag$
-        if !mysql && c == '$' && !is_word(i.checked_sub(1).and_then(at)) {
+        if postgres && c == '$' && !is_word(i.checked_sub(1).and_then(at)) {
             let mut j = i + 1;
             if at(j).is_some_and(|c| c.is_ascii_alphabetic() || c == '_') {
                 while j < i + 70 && at(j).is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {

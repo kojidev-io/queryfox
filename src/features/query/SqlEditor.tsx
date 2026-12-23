@@ -1,6 +1,6 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionSource } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { MySQL, PostgreSQL, sql, type SQLNamespace } from '@codemirror/lang-sql';
+import { MySQL, PostgreSQL, sql, SQLite, type SQLNamespace } from '@codemirror/lang-sql';
 import { bracketMatching, HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from '@codemirror/view';
@@ -9,10 +9,17 @@ import { useEffect, useRef, type MutableRefObject } from 'react';
 import type { Engine } from '../../shared/api';
 import { joinSuggestions, type JoinModel } from './join-complete';
 import { statementAt } from './statement-at';
+import { applySql } from '../ai/apply-sql';
 
 export interface SqlEditorHandle {
   /** The selected text if there is a selection, otherwise the statement at the cursor. */
   textToRun(): string;
+  /**
+   * Puts a suggested statement in the editor and selects it, as one undoable step. 'add' appends it.
+   * 'replace' takes the place of `target`, or without one of the selection or statement at the cursor;
+   * a `target` that was edited away meanwhile is appended instead.
+   */
+  apply(suggestion: string, mode: 'add' | 'replace', target?: string): void;
   /** Reformats the selection, or the whole document. */
   format(): void;
   /** Moves the cursor to a 1-based character offset within the text last run, and focuses the editor. */
@@ -80,6 +87,7 @@ function pageNonce(): string | undefined {
 const LANGUAGES = {
   postgres: { highlight: PostgreSQL, formatter: 'postgresql' },
   mysql: { highlight: MySQL, formatter: 'mysql' },
+  sqlite: { highlight: SQLite, formatter: 'sqlite' },
 } as const satisfies Record<Engine, unknown>;
 
 /** The statement up to the cursor; null inside a string or a comment. */
@@ -178,6 +186,20 @@ export function SqlEditor({ value, onChange, onRun, engine, handle, readOnly = f
     view.current = v;
     handle.current = {
       textToRun: () => textToRun(v),
+      apply: (suggestion, mode, target) => {
+        const doc = v.state.doc.toString();
+        let range: { from: number; to: number } | undefined;
+        if (mode === 'replace' && target) {
+          const at = doc.indexOf(target);
+          if (at >= 0) range = { from: at, to: at + target.length };
+        } else if (mode === 'replace') {
+          const sel = v.state.selection.main;
+          range = sel.empty ? (statementAt(v.state, sel.head) ?? undefined) : { from: sel.from, to: sel.to };
+        }
+        const { from, to, insert, select } = applySql(doc, suggestion, range);
+        v.dispatch({ changes: { from, to, insert }, selection: { anchor: select.from, head: select.to }, scrollIntoView: true, userEvent: 'input' });
+        v.focus();
+      },
       format: () => void formatIn(v, engineRef.current),
       jumpTo: (pos) => {
         const at = Math.min(Math.max(runFrom.current + pos - 1, 0), v.state.doc.length);

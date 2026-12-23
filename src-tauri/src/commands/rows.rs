@@ -1,7 +1,5 @@
 //! The data grid: one page of a table, and saving edits.
 
-use std::time::Duration;
-
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::State;
@@ -111,10 +109,7 @@ pub struct CountRequest {
     filters: Vec<Filter>,
 }
 
-/// The session runs one statement at a time, so a slow count may not hold it for long.
-const COUNT_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// Rows passing the filters. A table too large to count in time is an error the grid ignores.
+/// Rows passing the filters, counted when the user asks, within the query time limit.
 #[tauri::command]
 pub async fn count_rows(
     store: State<'_, Store>,
@@ -133,7 +128,7 @@ pub async fn count_rows(
         statement: &statement,
         schema: None,
         max_rows: 1,
-        timeout: store.query_limits()?.timeout().min(COUNT_TIMEOUT),
+        timeout: store.query_limits()?.timeout(),
         params: plan.params,
     };
     let result = query::execute(session, run, &Notify::new()).await?;

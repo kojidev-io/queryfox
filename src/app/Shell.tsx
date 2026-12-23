@@ -1,13 +1,10 @@
-import { Alert, Button, EmptyState, Modal, Spinner, Tabs, TabsList, TabsTrigger } from '@pradnyakuswara/ui';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Alert, Button, EmptyState } from '@pradnyakuswara/ui';
+import { useCallback, useMemo, useState, type CSSProperties } from 'react';
 import { api, type Connection, type Engine } from '../shared/api';
-import { ConnectionDialog } from '../features/connections/ConnectionDialog';
-import { Disconnected } from '../features/connections/Disconnected';
-import { Explorer, type Selection } from '../features/connections/Explorer';
-import { SavedPanel } from '../features/query/SavedPanel';
-import { selectAllSql } from '../features/query/sql';
-import { TableView } from '../features/table/TableView';
-import { TabStrip, panelDomId, tabDomId } from '../features/workspace/TabStrip';
+import { ConnectionErrorDialog, type ConnectionFailure } from '../features/connections/ConnectionErrorDialog';
+import { ConnectionDialog } from '../features/connections/dialog/ConnectionDialog';
+import type { Selection } from '../features/connections/explorer/Explorer';
+import { TabStrip } from '../features/workspace/TabStrip';
 import { MAX_TABS, useTabs } from '../features/workspace/useTabs';
 import { errorMessage, useAsync } from '../shared/hooks';
 import { DatabaseIcon, PlusIcon, SearchIcon, TerminalIcon } from '../shared/icons';
@@ -16,35 +13,34 @@ import { Commands } from './SidebarChrome';
 import { StatusBar } from './StatusBar';
 import { TitleBar } from './TitleBar';
 import { AiSettingsDialog } from '../features/ai/AiSettingsDialog';
+import { clearTurns } from '../features/ai/chat-history';
+import { forgetFavorites } from '../features/connections/favorites';
 import { QueryLimitsDialog } from '../features/query/QueryLimitsDialog';
 import { UpdatePrompt } from './UpdatePrompt';
 import { useUpdate } from './useUpdate';
 import { useSidebarOpen } from './useSidebarOpen';
-import { SIDEBAR_MAX, SIDEBAR_MIN, useSidebarWidth } from './useSidebarWidth';
-
-// CodeMirror is large and only needed once a query tab is open, so it loads on demand.
-const DiagramView = lazy(() => import('../features/diagram/DiagramView').then((m) => ({ default: m.DiagramView })));
-const RoutineView = lazy(() => import('../features/routine/RoutineView').then((m) => ({ default: m.RoutineView })));
-const QueryView = lazy(() => import('../features/query/QueryView').then((m) => ({ default: m.QueryView })));
-
-const STATUS_REFRESH_MS = 20_000;
+import { useSidebarWidth } from './useSidebarWidth';
+import { DeleteConnectionDialog } from './DeleteConnectionDialog';
+import { Sidebar, type SidebarSection } from './Sidebar';
+import { TabPanels } from './TabPanels';
+import { useConnectedIds } from './useConnectedIds';
 
 export function Shell() {
   const [list, reload] = useAsync(() => api.listConnections(), []);
   const workspace = useTabs(`local:tabs`);
-  // Tabs that have had a live connection. A restored tab waits for one before it loads anything.
-  const loadedTabs = useRef(new Set<string>());
   const sidebar = useSidebarWidth();
+  const { connected, refreshStatus, onConnectionState } = useConnectedIds();
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
-  const [connected, setConnected] = useState<ReadonlySet<string>>(new Set());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
   const updater = useUpdate();
-  const [sideTab, setSideTab] = useState<'connections' | 'queries'>('connections');
+  const [sideTab, setSideTab] = useState<SidebarSection>('connections');
   const [notice, setNotice] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ editing: Connection | null; engine?: Engine } | null>(null);
+  const [failure, setFailure] = useState<ConnectionFailure | null>(null);
+  const reportFailure = useCallback((connection: Connection, message: string, retry: () => void) => setFailure({ connection, message, retry }), []);
+  const [dialog, setDialog] = useState<{ editing: Connection | null; engine?: Engine; template?: Connection } | null>(null);
   const [toDelete, setToDelete] = useState<Connection | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [invalidated, setInvalidated] = useState<{ id: string; n: number } | null>(null);
@@ -53,29 +49,6 @@ export function Shell() {
   const connections = useMemo(() => (list.status === 'ready' ? list.data : []), [list]);
   const byId = useMemo(() => new Map(connections.map((c) => [c.id, c])), [connections]);
   const connectionName = useCallback((id: string) => byId.get(id)?.name ?? 'Deleted connection', [byId]);
-
-  // ---- which connections are live: the server is the source of truth (idle sessions get closed there) ----
-  const refreshStatus = useCallback(() => {
-    api.connectedIds().then((ids) => setConnected(new Set(ids)), () => undefined);
-  }, []);
-  useEffect(() => {
-    refreshStatus();
-    const timer = setInterval(refreshStatus, STATUS_REFRESH_MS);
-    window.addEventListener('focus', refreshStatus);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', refreshStatus);
-    };
-  }, [refreshStatus]);
-  const onConnectionState = useCallback((id: string, isConnected: boolean) => {
-    setConnected((prev) => {
-      if (prev.has(id) === isConnected) return prev;
-      const next = new Set(prev);
-      if (isConnected) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }, []);
 
   // ---- opening things ----
   const limitReached = () => setNotice(`You can have at most ${MAX_TABS} tabs open. Close one first.`);
@@ -105,6 +78,8 @@ export function Shell() {
     [openTableTab, openRoutine],
   );
   const onEdit = useCallback((c: Connection) => setDialog({ editing: c }), []);
+  const onDuplicate = useCallback((c: Connection) => setDialog({ editing: null, template: c }), []);
+  const openText = useCallback((c: Connection, sql: string) => openQuery(c, sql), [openQuery]);
   const onDelete = useCallback((c: Connection) => {
     setDeleteError(null);
     setToDelete(c);
@@ -129,6 +104,8 @@ export function Shell() {
     if (!toDelete) return;
     try {
       await api.deleteConnection(toDelete.id);
+      clearTurns(toDelete.id);
+      forgetFavorites(toDelete.id);
       workspace.closeConnection(toDelete.id);
       onConnectionState(toDelete.id, false);
       setToDelete(null);
@@ -144,7 +121,7 @@ export function Shell() {
       await api.connect(c.id);
       onConnectionState(c.id, true);
     } catch (err) {
-      setNotice(`${c.name}: ${errorMessage(err)}`);
+      reportFailure(c, errorMessage(err), () => void connectTo(c));
     }
   }
 
@@ -155,7 +132,7 @@ export function Shell() {
     await api.disconnect(c.id).catch(() => undefined);
   }
 
-  function showSection(section: 'connections' | 'queries') {
+  function showSection(section: SidebarSection) {
     setSideTab(section);
     if (!sidebarOpen) toggleSidebar();
   }
@@ -219,72 +196,31 @@ export function Shell() {
       />
 
       <div className={`body${sidebarOpen ? '' : ' is-collapsed'}`} style={{ '--sidebar-width': `${sidebar.width}px` } as CSSProperties}>
-        <aside className="sidebar" aria-label="Sidebar" hidden={!sidebarOpen}>
-          <Tabs className="side-tabs" variant="pill" value={sideTab} onValueChange={(v) => setSideTab(v === 'queries' ? 'queries' : 'connections')}>
-            <TabsList aria-label="Sidebar sections">
-              <TabsTrigger value="connections">Connections</TabsTrigger>
-              <TabsTrigger value="queries">Queries</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <div className="side-head">
-            <span className="side-title">{sideTab === 'connections' ? 'Connections' : 'Saved queries'}</span>
-            {sideTab === 'connections' && (
-              <span className="side-head-actions">
-                <span className="node-meta">{connections.length}</span>
-                <Button variant="ghost" size="sm" aria-label="New connection" title="New connection" onClick={() => setDialog({ editing: null })}>
-                  <PlusIcon />
-                </Button>
-              </span>
-            )}
-          </div>
-          {sideTab === 'queries' && (
-            <div className="side-body">
-              <SavedPanel connections={connections} onOpen={openQuery} />
-            </div>
-          )}
-          <div className="side-body" hidden={sideTab !== 'connections'}>
-            {list.status === 'loading' && (
-              <div className="center-inline" role="status" aria-label="Loading connections">
-                <Spinner />
-              </div>
-            )}
-            {list.status === 'error' && (
-              <Alert variant="danger">
-                {list.message}{' '}
-                <Button variant="ghost" size="sm" onClick={reload}>
-                  Retry
-                </Button>
-              </Alert>
-            )}
-            {list.status === 'ready' && connections.length === 0 && <p className="muted pad">No connections yet.</p>}
-            {list.status === 'ready' && connections.length > 0 && (
-              <Explorer
-                storageKey={`local:tree`}
-                connections={connections}
-                selection={selection}
-                onSelect={openTable}
-                onEdit={onEdit}
-                onDelete={onDelete}
-                onQuery={openSchemaQuery}
-                onDiagram={openDiagram}
-                connected={connected}
-                onConnectionState={onConnectionState}
-                invalidated={invalidated}
-              />
-            )}
-          </div>
-          <div
-            className="side-resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize sidebar"
-            aria-valuenow={sidebar.width}
-            aria-valuemin={SIDEBAR_MIN}
-            aria-valuemax={SIDEBAR_MAX}
-            tabIndex={0}
-            {...sidebar.separator}
-          />
-        </aside>
+        <Sidebar
+          open={sidebarOpen}
+          section={sideTab}
+          onSectionChange={setSideTab}
+          list={list}
+          reload={reload}
+          connections={connections}
+          sidebar={sidebar}
+          onNewConnection={() => setDialog({ editing: null })}
+          onOpenSaved={openQuery}
+          explorer={{
+            selection,
+            onSelect: openTable,
+            onEdit,
+            onDelete,
+            onQuery: openSchemaQuery,
+            onQueryText: openText,
+            onDuplicate,
+            onDiagram: openDiagram,
+            onError: reportFailure,
+            connected,
+            onConnectionState,
+            invalidated,
+          }}
+        />
 
         <main className="main">
           <TabStrip
@@ -307,93 +243,20 @@ export function Shell() {
             </div>
           )}
 
-          {/* Every open tab stays mounted (hidden when inactive) so editors keep their text, undo history and results. */}
-          {list.status === 'ready' && workspace.tabs.map((tab) => {
-            if (connected.has(tab.connectionId)) loadedTabs.current.add(tab.id);
-            const conn = byId.get(tab.connectionId);
-            return (
-              <div
-                key={tab.id}
-                role="tabpanel"
-                id={panelDomId(tab.id)}
-                aria-labelledby={tabDomId(tab.id)}
-                className="tab-panel"
-                hidden={tab.id !== workspace.activeId}
-              >
-                {!conn ? (
-                  <Alert variant="warning">This connection no longer exists.</Alert>
-                ) : (
-                  <>
-                    {!connected.has(conn.id) && <Disconnected connection={conn} onConnected={() => onConnectionState(conn.id, true)} />}
-                    {/* Kept mounted but hidden while disconnected, so SQL text and unsaved grid edits are not lost. */}
-                    <div className="tab-body" hidden={!connected.has(conn.id)}>
-                      {!loadedTabs.current.has(tab.id) ? null : tab.kind === 'query' ? (
-                        <Suspense
-                          fallback={
-                            <div className="center-inline" role="status" aria-label="Loading editor">
-                              <Spinner />
-                            </div>
-                          }
-                        >
-                          <QueryView
-                            connection={conn}
-                            schema={tab.schema}
-                            sql={tab.sql}
-                            onSqlChange={(sql) => workspace.setSql(tab.id, sql)}
-                            onActivity={refreshStatus}
-                            onSaved={(saved) => workspace.markSaved(tab.id, saved)}
-                            onOpenSaved={(saved) => openQuery(conn, saved.sql, saved, tab.schema)}
-                          />
-                        </Suspense>
-                      ) : tab.kind === 'diagram' ? (
-                        <Suspense
-                          fallback={
-                            <div className="center-inline" role="status" aria-label="Loading diagram">
-                              <Spinner />
-                            </div>
-                          }
-                        >
-                          <DiagramView
-                            connection={conn}
-                            schema={tab.schema}
-                            onOpenTable={(table) => openTable({ connectionId: conn.id, schema: tab.schema, table })}
-                          />
-                        </Suspense>
-                      ) : tab.kind === 'routine' ? (
-                        <Suspense
-                          fallback={
-                            <div className="center-inline" role="status" aria-label="Loading source">
-                              <Spinner />
-                            </div>
-                          }
-                        >
-                          <RoutineView
-                            connection={conn}
-                            schema={tab.schema}
-                            name={tab.title}
-                            args={tab.args}
-                            kind={tab.routineKind}
-                            onOpenInEditor={(sql) => openQuery(conn, sql)}
-                          />
-                        </Suspense>
-                      ) : (
-                        <TableView
-                          jump={tab.jump}
-                          onFollow={(schema, table, filters) => {
-                            setNotice(null);
-                            if (!workspace.openTable(tab.connectionId, schema, table, filters)) limitReached();
-                          }}
-                          selection={{ connectionId: tab.connectionId, schema: tab.schema, table: tab.table }}
-                          connection={conn}
-                          onOpenInEditor={(sql) => openQuery(conn, sql ?? selectAllSql(conn.engine, tab.schema, tab.table))}
-                        />
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-          })}
+          {list.status === 'ready' && (
+            <TabPanels
+              workspace={workspace}
+              byId={byId}
+              connected={connected}
+              onConnectionState={onConnectionState}
+              refreshStatus={refreshStatus}
+              openQuery={openQuery}
+              openTable={openTable}
+              onNavigate={() => setNotice(null)}
+              onLimit={limitReached}
+              onError={reportFailure}
+            />
+          )}
 
           {workspace.tabs.length === 0 && (
             <EmptyState
@@ -436,6 +299,7 @@ export function Shell() {
         <ConnectionDialog
           editing={dialog.editing}
           engine={dialog.engine}
+          template={dialog.template}
           onClose={() => setDialog(null)}
           onSaved={(saved) => {
             setDialog(null);
@@ -446,26 +310,8 @@ export function Shell() {
         />
       )}
 
-      <Modal
-        open={toDelete !== null}
-        onClose={() => setToDelete(null)}
-        size="sm"
-        title="Delete connection?"
-        description={toDelete ? `“${toDelete.name}” and its stored credentials will be removed. Its open tabs will be closed.` : undefined}
-        footer={
-          <div className="dialog-actions">
-            <span className="grow" />
-            <Button variant="ghost" onClick={() => setToDelete(null)}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={confirmDelete}>
-              Delete
-            </Button>
-          </div>
-        }
-      >
-        {deleteError && <Alert variant="danger">{deleteError}</Alert>}
-      </Modal>
+      {failure && <ConnectionErrorDialog failure={failure} onClose={() => setFailure(null)} onEdit={onEdit} />}
+      <DeleteConnectionDialog connection={toDelete} error={deleteError} onCancel={() => setToDelete(null)} onConfirm={confirmDelete} />
     </div>
   );
 }

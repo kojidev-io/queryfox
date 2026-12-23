@@ -37,7 +37,7 @@ export const DIALECTS: Record<Engine, Dialect> = {
     routineKinds: ['index', 'function', 'procedure', 'sequence', 'trigger', 'datatype'],
   },
   mysql: {
-    label: 'MySQL',
+    label: 'MySQL / MariaDB',
     badge: 'MY',
     defaultPort: 3306,
     quoteIdent: (name) => `\`${name.replaceAll('`', '``')}\``,
@@ -48,6 +48,24 @@ export const DIALECTS: Record<Engine, Dialect> = {
     hasMaterializedViews: false,
     routineKinds: ['index', 'function', 'procedure', 'trigger', 'event'],
   },
+  sqlite: {
+    label: 'SQLite',
+    badge: 'SL',
+    // A file, not a server.
+    defaultPort: 0,
+    quoteIdent: (name) => `"${name.replaceAll('"', '""')}"`,
+    stringLiteral: quoted,
+    explainPrefix: 'EXPLAIN QUERY PLAN',
+    defaultSchema: () => 'main',
+    hasMaterializedViews: false,
+    routineKinds: ['index', 'trigger'],
+  },
 };
+
+/** The last part of a path, on any system. */
+export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** Where a connection leads: the server's address, or the database file. */
+export const addressOf = (c: { engine: Engine; host: string; port: number; database: string }) => (c.engine === 'sqlite' ? c.database : `${c.host}:${c.port}`);
 
 export const ENGINES = Object.keys(DIALECTS) as Engine[];

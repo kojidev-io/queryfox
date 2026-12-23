@@ -11,6 +11,7 @@ use crate::error::AppError;
 pub enum Engine {
     Postgres,
     Mysql,
+    Sqlite,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,6 +177,13 @@ pub fn check_ssh(ssh: &SshInput) -> Result<(), AppError> {
 }
 
 pub fn check_target(t: &Target, password: Option<&str>) -> Result<(), AppError> {
+    // A SQLite database is a file on this computer: `database` is its path and nothing else applies.
+    if t.engine == Engine::Sqlite {
+        if t.database.chars().count() > 1024 || !std::path::Path::new(&t.database).is_absolute() {
+            return Err(AppError::invalid("Choose a database file."));
+        }
+        return Ok(());
+    }
     if !valid_host(&t.host) {
         return Err(AppError::invalid("Invalid host."));
     }

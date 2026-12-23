@@ -52,6 +52,8 @@ export const api = {
 
   /** Opens the system's "Save as" dialog; false when the user closes it. */
   saveFile: (name: string, content: string) => command<boolean>('save_file', { name, content }),
+  /** Opens the system's file dialog; null when the user closes it. */
+  pickDatabaseFile: () => command<string | null>('pick_database_file'),
   getQueryLimits: () => command<QueryLimits>('get_query_limits'),
   saveQueryLimits: (limits: QueryLimits) => command<void>('save_query_limits', { limits }),
 

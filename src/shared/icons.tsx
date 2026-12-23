@@ -19,6 +19,7 @@ const make = (d: string) => (p: SVGProps<SVGSVGElement>) => (
 );
 
 export const PlusIcon = make('M12 5v14M5 12h14');
+export const CollapseIcon = make('M7 4l5 5 5-5M7 20l5-5 5 5');
 export const EditIcon = make('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z');
 export const TrashIcon = make('M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14');
 export const SlidersIcon = make('M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4');

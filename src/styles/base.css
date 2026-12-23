@@ -1,0 +1,40 @@
+/* Layout only. Colours, radii, spacing and fonts come from the design-system tokens. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-body, 14px);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: var(--font-mono); font-size: 12.5px; }
+
+.muted { color: var(--text-secondary); margin: 0; }
+.grow { flex: 1; }
+.title { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; margin: 0; color: var(--text-primary); }
+h1.title { font-size: 24px; }
+.center { min-height: 100%; display: grid; place-items: center; padding: var(--space-6); }
+.center-inline { display: grid; place-items: center; padding: var(--space-6); }
+.pad { padding: var(--space-3); }
+
+/* ---- auth ---- */
+.panel {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+.auth-page {
+  position: relative; min-height: 100%; display: grid; place-items: center; padding: var(--space-6);
+  background-image: radial-gradient(var(--border-color) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.auth-theme { position: absolute; top: var(--space-4); right: var(--space-4); }
+.auth-column { width: min(380px, 100%); display: grid; gap: var(--space-6); }
+.auth-brand { display: grid; justify-items: center; gap: var(--space-1); text-align: center; }
+.auth-card { padding: var(--space-6); display: grid; gap: var(--space-4); }
+.auth-password { display: grid; gap: var(--space-2); }
+.auth-show { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+.auth-show input { margin: 0; accent-color: var(--ui-primary); }

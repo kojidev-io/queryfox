@@ -61,6 +61,7 @@ pub fn run() {
             commands::ai::list_ai_models,
             commands::ai::ask_ai,
             commands::files::save_file,
+            commands::files::pick_database_file,
             commands::settings::get_query_limits,
             commands::settings::save_query_limits,
         ])

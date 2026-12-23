@@ -76,7 +76,8 @@ pub fn literal(value: Option<&str>, engine: Engine, before: &str) -> String {
     match engine {
         // An untyped literal: the server infers the type from where it stands.
         Engine::Postgres if value.contains('\\') => format!("E'{}'", value.replace('\\', "\\\\").replace('\'', "''")),
-        Engine::Postgres => format!("'{}'", value.replace('\'', "''")),
+        // SQLite, like standard SQL, has no backslash escapes.
+        Engine::Postgres | Engine::Sqlite => format!("'{}'", value.replace('\'', "''")),
         Engine::Mysql => {
             // LIMIT and OFFSET reject quoted numbers.
             let number = !value.is_empty() && value.len() <= 18 && value.bytes().all(|b| b.is_ascii_digit());

@@ -4,7 +4,7 @@
 
 <h1 align="center">QueryFox</h1>
 
-A desktop database client for **PostgreSQL** and **MySQL**, built with Tauri: a Rust backend and a React interface. It is the desktop version of the self-hosted QueryFox web app.
+A desktop database client for **PostgreSQL**, **MySQL** (and MariaDB) and **SQLite** files, built with Tauri: a Rust backend and a React interface. It is the desktop version of the self-hosted QueryFox web app.
 
 There is no server to run and no account to sign in to. Saved passwords and API keys are kept in the operating system's credential store and are never sent back to the interface.
 
