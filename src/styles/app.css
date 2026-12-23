@@ -143,6 +143,9 @@ h1.title { font-size: 24px; }
 .filter-bar select, .filter-bar input { height: 28px; max-width: 200px; padding: 0 var(--space-2); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 13px; }
 .sort-head { all: unset; cursor: pointer; font-weight: 600; }
 .sort-head:disabled { cursor: default; }
+.crash { display: grid; place-items: center; min-height: 100vh; padding: var(--space-6); }
+.crash-bar { position: fixed; inset: 0 0 auto; }
+.sort-idle { opacity: .35; font-weight: 400; }
 .sort-head:focus-visible { outline: 2px solid var(--ui-primary-ring); }
 .fk-cell { display: flex; align-items: center; gap: var(--space-1); }
 .fk-cell > :first-child { flex: 1; min-width: 0; }

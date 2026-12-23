@@ -1,5 +1,7 @@
 //! The data grid: one page of a table, and saving edits.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::State;
@@ -99,6 +101,44 @@ pub async fn browse_rows(
         "readOnly": target.read_only,
         "durationMs": result.duration_ms,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct CountRequest {
+    schema: String,
+    table: String,
+    #[serde(default)]
+    filters: Vec<Filter>,
+}
+
+/// The session runs one statement at a time, so a slow count may not hold it for long.
+const COUNT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Rows passing the filters. A table too large to count in time is an error the grid ignores.
+#[tauri::command]
+pub async fn count_rows(
+    store: State<'_, Store>,
+    sessions: State<'_, Sessions>,
+    id: String,
+    request: CountRequest,
+) -> Result<Value, AppError> {
+    let target = store.get(&id)?.target;
+    let mut live = open(&store, &sessions, &id).await?;
+    let session = session(&mut live)?;
+    let columns = columns_of(session, &request.schema, &request.table).await?;
+    let plan = edit::plan_count(target.engine, &request.schema, &request.table, &columns, &request.filters)?;
+    let statement = sql::classify(&plan.sql, target.engine);
+    let run = query::Request {
+        sql: &plan.sql,
+        statement: &statement,
+        schema: None,
+        max_rows: 1,
+        timeout: store.query_limits()?.timeout().min(COUNT_TIMEOUT),
+        params: plan.params,
+    };
+    let result = query::execute(session, run, &Notify::new()).await?;
+    let total = result.rows.first().and_then(|row| row.first()).cloned().unwrap_or(Value::Null);
+    Ok(json!({ "total": total }))
 }
 
 #[tauri::command]

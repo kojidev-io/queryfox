@@ -43,5 +43,6 @@ export function useHiddenTabs(ids: string[], activeId: string | null) {
     strip.current?.children[at]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeId, ids.length, hidden.length > 0]);
 
-  return { strip, hidden };
+  // The measurement is one render behind: never report a tab that has just been closed.
+  return { strip, hidden: hidden.filter((id) => ids.includes(id)) };
 }

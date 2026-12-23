@@ -63,7 +63,7 @@ export function ResultGrid({ result }: { result: QueryResult }) {
           return (
             <button type="button" className="sort-head" title={`Sort by ${name}`} onClick={() => setSort(next && { column: idx, dir: next, of: result })}>
               {name || `(column ${idx + 1})`}
-              {active && <span aria-label={active === 'asc' ? 'ascending' : 'descending'}>{active === 'asc' ? ' ▲' : ' ▼'}</span>}
+              {active ? <span aria-label={active === 'asc' ? 'ascending' : 'descending'}>{active === 'asc' ? ' ▲' : ' ▼'}</span> : <span className="sort-idle" aria-hidden="true"> ⇅</span>}
             </button>
           );
         },

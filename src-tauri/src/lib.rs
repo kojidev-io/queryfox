@@ -43,6 +43,7 @@ pub fn run() {
             commands::query::run_query,
             commands::query::cancel_query,
             commands::rows::browse_rows,
+            commands::rows::count_rows,
             commands::rows::apply_changes,
             commands::explorer::describe_objects,
             commands::explorer::table_ddl,
