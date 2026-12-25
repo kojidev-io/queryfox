@@ -164,3 +164,7 @@ src-tauri/src/
   sql/               working with SQL text, no database access
   store/             saved connections, history, saved queries and secrets
 ```
+
+## License
+
+© 2026 kojidev-io. All rights reserved.
