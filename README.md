@@ -4,11 +4,10 @@
 
 <h1 align="center">QueryFox</h1>
 
-A desktop database client for **PostgreSQL**, **MySQL** (and MariaDB) and **SQLite** files, built with Tauri: a Rust backend and a React interface. It is the desktop version of the self-hosted QueryFox web app.
-
+A desktop client for SQL databases, built with Tauri: a Rust backend and a React interface.
 There is no server to run and no account to sign in to. Saved passwords and API keys are kept in the operating system's credential store and are never sent back to the interface.
 
-> **Status:** in development, Windows and Linux. Try it on non-critical data first.
+> Available for Windows and Linux: [download the latest release](https://github.com/kojidev-io/queryfox/releases/latest). Before changing data in an important database, keep a backup. New connections are read-only by default.
 
 <p align="center">
   <img src="docs/screenshots/query-editor.png" alt="SQL editor with ten open connections labelled development, staging and production, and a query result">
@@ -24,7 +23,7 @@ There is no server to run and no account to sign in to. Saved passwords and API 
 
 ## Download
 
-1. Open the [latest release](https://github.com/kojidev-io/queryfox-desktop/releases/latest).
+1. Open the [latest release](https://github.com/kojidev-io/queryfox/releases/latest).
 2. Download one file for your system.
 
 ### Windows
@@ -37,8 +36,6 @@ Install only one of the two; uninstall the other first. It needs Windows 10 or 1
 
 ### Linux (64-bit)
 
-Linux builds are attached to releases made after version 1.0.0.
-
 - `.AppImage` runs on most distributions without installing: `chmod +x QueryFox_*.AppImage`, then run it.
 - `.deb` for Debian, Ubuntu and derivatives: `sudo apt install ./QueryFox_*.deb`
 - `.rpm` for Fedora and derivatives: `sudo dnf install ./QueryFox-*.rpm`
@@ -47,13 +44,14 @@ Saving passwords needs a running Secret Service provider such as GNOME Keyring o
 
 ## Features
 
-- PostgreSQL, MySQL, MariaDB and SQLite database files
+- Connects to database servers and local database files
 - Saved connections with TLS options, a read-only mode and development / staging / production labels
 - A sidebar grouped by environment, with favorite connections and tables, and menus to open, query, export or copy them
 - Duplicate a connection, or copy its connection string (without the password)
 - Connections through an SSH tunnel, signing in with a password or a private key
 - SQL editor with syntax highlighting, autocomplete, formatting and `:name` parameters
 - Confirmation before statements that change data, row and time limits, and cancel
+- Query plans with **Explain**, without running the statement
 - Query history and saved queries
 - Interface scale with `Ctrl` `+`, `-` and `0`
 - Export results as CSV, JSON or SQL `INSERT` statements to a file you choose
@@ -62,23 +60,16 @@ Saving passwords needs a running Secret Service provider such as GNOME Keyring o
 - Data grid with infinite scroll, filtering, sorting (the primary key in both directions) and counting all rows on request, plus editing on writable connections (the table needs a primary key)
 - Table structure, DDL and ER diagram views
 - Optional AI assistance: turn a question into SQL, explain a statement or fix one that failed, with the chat kept per connection
-- Windows installers (setup `.exe` and MSI, 64-bit and 32-bit) and Linux packages (AppImage, `.deb` and `.rpm`, 64-bit)
+- Checks for a new version at start-up, and installs a signed update only after you agree
+- Windows installers (setup `.exe` and MSI, 64-bit and 32-bit; the setup `.exe` is in English or Indonesian) and Linux packages (AppImage, `.deb` and `.rpm`, 64-bit)
 
 ## AI assistance
 
 ![The AI assistant beside the SQL editor: a question, the suggested statement and the rows it returned](docs/screenshots/ai-assistant.png)
 
-AI is off until you add a provider under **AI settings** (also in `Ctrl+K`). Use Claude, or any OpenAI-compatible server (OpenAI, Google Gemini, OpenRouter, a local Ollama). You bring your own API key; an API key is billed separately from a chat subscription. Answers are never run for you.
+AI is off until you add a provider under **AI settings** (also in `Ctrl+K`). Use Claude, or any OpenAI-compatible server (OpenAI, Google Gemini, OpenRouter, a local Ollama). You bring your own API key; an API key is billed separately from a chat subscription. Answers can be in English or Indonesian and are never run for you.
 
 Sent to the provider: table and column names with their types and foreign keys, your question, the SQL you ask about, and database error messages with quoted values removed. Row data is never sent. With **Mask values** on (the default), text values, comments, numbers of four or more digits, and emails or quoted values in questions are replaced with stand-ins before sending and restored in the answer; **See what is sent** shows the exact text. Masking is pattern-based: a name typed into a question without quotes is not recognised. Table names alone can be sensitive: use a local model if they must not leave your network.
-
-## Roadmap
-
-Not in the web version either:
-
-- Run a script of several statements
-- Follow-up questions in the AI panel
-- CSV import
 
 ## Where data is stored
 
@@ -97,9 +88,13 @@ Query history keeps the full text of your statements, including any values typed
 - **TLS:** `verify-full` checks the certificate and the host name. `require` encrypts but does not verify the server, and `disable` does not encrypt.
 - **SSH:** the server's host key is remembered on the first connection, and a changed key is refused until you enter the SSH password or key again.
 - **Read-only mode:** statements that could write are rejected, and the database session is also set to read-only.
-- **One statement per run:** several statements in one request are rejected. A consequence is that MySQL `CREATE PROCEDURE` or trigger bodies containing `;` cannot be run yet.
+- **One statement per run:** several statements in one request are rejected. A consequence is that MySQL `CREATE PROCEDURE` or trigger bodies containing `;` cannot be run.
 - **Schema editors** are a guard rail, not a permission system. Use database grants to enforce access.
 - **Limits:** by default a query returns at most 1,000 rows and is stopped after 30 seconds. Both can be changed under **Query limits**, up to 100,000 rows and 600 seconds; a result also stops at about 20 MB.
+
+## Supported databases
+
+PostgreSQL, MySQL, MariaDB and SQLite (database files).
 
 ## Build from source
 
