@@ -1,4 +1,4 @@
-import { Alert, Button, Spinner } from '@pradnyakuswara/ui';
+import { Alert, Button, Spinner } from '@kojidev-io/nirma-ui';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { api, type Connection, type SchemaModel } from '../../shared/api';
 import { useAsync } from '../../shared/hooks';

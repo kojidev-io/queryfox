@@ -1,4 +1,4 @@
-import { Button, Input, Tree } from '@pradnyakuswara/ui';
+import { Button, Input, Tree } from '@kojidev-io/nirma-ui';
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Connection } from '../../../shared/api';
 import { CollapseIcon } from '../../../shared/icons';

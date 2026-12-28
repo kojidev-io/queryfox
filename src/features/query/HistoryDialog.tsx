@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Modal, Spinner } from '@pradnyakuswara/ui';
+import { Alert, Badge, Button, Modal, Spinner } from '@kojidev-io/nirma-ui';
 import { api, type Connection, type HistoryEntry } from '../../shared/api';
 import { useAsync } from '../../shared/hooks';
 import { TrashIcon } from '../../shared/icons';

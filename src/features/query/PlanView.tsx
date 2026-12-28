@@ -1,4 +1,4 @@
-import { Badge } from '@pradnyakuswara/ui';
+import { Badge } from '@kojidev-io/nirma-ui';
 
 interface PlanNode {
   'Node Type': string;

@@ -1,0 +1,7 @@
+# Advisories accepted for now. Each needs a reason and a way out.
+[advisories]
+ignore = [
+    # zbus 4.4.0, only on Linux, through keyring 3 -> secret-service 4: a local D-Bus peer could stall
+    # the password store. Fixed in zbus 5; remove this line when keyring is upgraded.
+    "RUSTSEC-2026-0724",
+]

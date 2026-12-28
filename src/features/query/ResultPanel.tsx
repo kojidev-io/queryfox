@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Spinner } from '@pradnyakuswara/ui';
+import { Alert, Badge, Button, Spinner } from '@kojidev-io/nirma-ui';
 import { memo } from 'react';
 import type { Connection, QueryResult } from '../../shared/api';
 import { SparkIcon } from '../../shared/icons';
@@ -77,7 +77,7 @@ const Done = memo(function Done({ result, connection }: { result: QueryResult; c
   }
   return (
     <>
-      <ResultGrid result={result} />
+      <ResultGrid result={result} engine={connection.engine} />
       <div className="status-line">
         {result.rows.length.toLocaleString()} row{result.rows.length === 1 ? '' : 's'} · {result.durationMs} ms
         {result.truncated && (

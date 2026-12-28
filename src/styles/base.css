@@ -38,3 +38,11 @@ h1.title { font-size: 24px; }
 .auth-password { display: grid; gap: var(--space-2); }
 .auth-show { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--text-secondary); cursor: pointer; }
 .auth-show input { margin: 0; accent-color: var(--ui-primary); }
+
+/* ---- readability fixes over the design system ---- */
+/* Badge text on its own tint: the library's fill colours are too pale to read. */
+[class*="Badge_primary"] { color: color-mix(in srgb, var(--ui-primary-text) 80%, var(--text-primary)); }
+[class*="Badge_success"] { color: var(--ui-success-text, var(--ui-success)); }
+[class*="Badge_warning"] { color: var(--ui-warning-text, var(--ui-warning)); }
+[class*="Badge_danger"] { color: var(--ui-danger-text, var(--ui-danger)); }
+[class*="Table_sortBtn"] { min-height: 24px; }

@@ -3,20 +3,58 @@
 use serde_json::Value;
 
 use super::{Builder, Column, Filter, Op, Planned, refuse};
-use crate::{error::AppError, store::Engine};
+use crate::{error::AppError, sql::lexer::plain_skeleton, store::Engine};
 
 const MAX_FILTERS: usize = 10;
 
+const MAX_CONDITION_CHARS: usize = 2_000;
+
 pub struct Browse<'a> {
     pub filters: &'a [Filter],
+    /// A WHERE condition typed by the user; "" for none.
+    pub condition: &'a str,
     pub sort: Option<&'a str>,
     pub descending: bool,
     pub limit: usize,
     pub offset: usize,
 }
 
+/// The typed condition, checked to be nothing but a condition: it cannot close the brackets put
+/// around it, add a statement or take a parameter. The database still parses it, read-only rules apply.
+fn checked_condition(condition: &str, engine: Engine) -> Result<Option<&str>, AppError> {
+    let condition = condition.trim();
+    if condition.is_empty() {
+        return Ok(None);
+    }
+    if condition.chars().count() > MAX_CONDITION_CHARS {
+        return Err(refuse("The WHERE condition is too long."));
+    }
+    if engine == Engine::Mysql && (condition.contains("/*!") || condition.contains("/*M!")) {
+        return Err(refuse("Executable comments are not allowed in a WHERE condition."));
+    }
+    let skeleton = plain_skeleton(condition, engine, true, false);
+    if skeleton.contains(';') || skeleton.contains('?') {
+        return Err(refuse("A WHERE condition cannot contain “;” or “?”."));
+    }
+    let mut depth = 0i32;
+    for c in skeleton.chars() {
+        depth += match c {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        if depth < 0 {
+            break;
+        }
+    }
+    if depth != 0 {
+        return Err(refuse("The brackets in the WHERE condition do not match."));
+    }
+    Ok(Some(condition))
+}
+
 /// The WHERE clause of the grid's filters, with a leading space; empty without filters.
-fn where_clause(b: &mut Builder, filters: &[Filter]) -> Result<String, AppError> {
+fn where_clause(b: &mut Builder, filters: &[Filter], condition: &str) -> Result<String, AppError> {
     if filters.len() > MAX_FILTERS {
         return Err(refuse("Too many filters."));
     }
@@ -54,14 +92,25 @@ fn where_clause(b: &mut Builder, filters: &[Filter]) -> Result<String, AppError>
         let value = b.value(column, &Value::String(filter.value.clone()))?;
         conditions.push(format!("{name} {compare} {value}"));
     }
+    if let Some(typed) = checked_condition(condition, engine)? {
+        // The line break ends a "--" comment before the closing bracket.
+        conditions.push(format!("({typed}\n)"));
+    }
     Ok(if conditions.is_empty() { String::new() } else { format!(" WHERE {}", conditions.join(" AND ")) })
 }
 
 /// How many rows of a table pass the filters.
-pub fn plan_count(engine: Engine, schema: &str, table: &str, columns: &[Column], filters: &[Filter]) -> Result<Planned, AppError> {
+pub fn plan_count(
+    engine: Engine,
+    schema: &str,
+    table: &str,
+    columns: &[Column],
+    filters: &[Filter],
+    condition: &str,
+) -> Result<Planned, AppError> {
     let mut b = Builder { engine, columns, params: Vec::new() };
     let mut sql = format!("SELECT COUNT(*) FROM {}", b.table(schema, table)?);
-    sql.push_str(&where_clause(&mut b, filters)?);
+    sql.push_str(&where_clause(&mut b, filters, condition)?);
     Ok(Planned { sql, params: b.params })
 }
 
@@ -70,7 +119,7 @@ pub fn plan_count(engine: Engine, schema: &str, table: &str, columns: &[Column],
 pub fn plan_browse(engine: Engine, schema: &str, table: &str, columns: &[Column], request: &Browse) -> Result<Planned, AppError> {
     let mut b = Builder { engine, columns, params: Vec::new() };
     let mut sql = format!("SELECT * FROM {}", b.table(schema, table)?);
-    sql.push_str(&where_clause(&mut b, request.filters)?);
+    sql.push_str(&where_clause(&mut b, request.filters, request.condition)?);
 
     let mut order = Vec::new();
     let direction = if request.descending { "DESC" } else { "ASC" };

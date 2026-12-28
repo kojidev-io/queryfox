@@ -1,4 +1,4 @@
-import { Alert, Button, Modal, Stepper, Tabs, TabsList, TabsTrigger } from '@pradnyakuswara/ui';
+import { Alert, Button, Modal, Stepper, Tabs, TabsList, TabsTrigger } from '@kojidev-io/nirma-ui';
 import { DIALECTS } from '../../../shared/dialect';
 import { ConnectionFields } from './ConnectionFields';
 import { EngineFields } from './EngineFields';

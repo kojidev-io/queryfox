@@ -51,7 +51,7 @@ pub(super) async fn list_models(config: &ProviderConfig) -> Result<Vec<Model>, A
         .map(|id| Model { name: id.clone(), id })
         .collect();
     models.sort_by(|a, b| a.id.cmp(&b.id));
-    return Ok(models);
+    Ok(models)
 }
 
 pub(super) async fn complete(config: &ProviderConfig, model: &str, system: &str, user: &str) -> Result<String, AppError> {
@@ -66,5 +66,5 @@ pub(super) async fn complete(config: &ProviderConfig, model: &str, system: &str,
     if choice["finish_reason"] == "length" {
         return Err(failed("too_long"));
     }
-    return choice["message"]["content"].as_str().filter(|c| !c.is_empty()).map(str::to_owned).ok_or_else(|| failed("bad_response"));
+    choice["message"]["content"].as_str().filter(|c| !c.is_empty()).map(str::to_owned).ok_or_else(|| failed("bad_response"))
 }

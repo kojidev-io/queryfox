@@ -12,7 +12,7 @@
 
 /* ---- data filters, sort and foreign keys ---- */
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
-.filter-bar select, .filter-bar input { height: 28px; max-width: 200px; padding: 0 var(--space-2); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 13px; }
+.filter-bar select, .filter-bar input { height: 32px; max-width: 200px; padding: 0 var(--space-2); border: 1px solid var(--border-color); border-radius: var(--radius-field); background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 13px; }
 .sort-head { all: unset; cursor: pointer; font-weight: 600; }
 .sort-head:disabled { cursor: default; }
 .crash { display: grid; place-items: center; min-height: 100vh; padding: var(--space-6); }
@@ -34,3 +34,6 @@
 .plan-number { min-width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
 .plan-condition { display: block; color: var(--text-secondary); }
 .plan-text { max-height: none; }
+.filter-bar .filter-where { flex: 1; min-width: 220px; max-width: none; font-family: var(--font-mono); }
+.tx-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--ui-warning-subtle); border-bottom: 1px solid var(--border-color); color: var(--text-primary); font-size: 13px; }
+.tx-bar.is-stale { border-bottom: 2px solid var(--ui-danger, #dc2626); }

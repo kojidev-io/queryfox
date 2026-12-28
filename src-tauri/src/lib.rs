@@ -42,6 +42,8 @@ pub fn run() {
             commands::explorer::completion_metadata,
             commands::query::run_query,
             commands::query::cancel_query,
+            commands::query::transaction,
+            commands::query::open_transactions,
             commands::rows::browse_rows,
             commands::rows::count_rows,
             commands::rows::apply_changes,

@@ -4,6 +4,7 @@ mod apply;
 mod mysql;
 mod postgres;
 mod sqlite;
+mod transaction;
 
 use std::{
     future::Future,
@@ -16,6 +17,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 pub use apply::apply;
+pub use transaction::{TxAction, execute_without_effect, lost, transaction, tried_to_write};
 
 use super::{Canceller, Session, values};
 use crate::{error::AppError, sql::Statement, store::Engine};
@@ -102,6 +104,9 @@ pub async fn execute(session: &mut Session, request: Request<'_>, stop: &Notify)
         Engine::Mysql => mysql::run(session, &request, &canceller, stop).await?,
         Engine::Sqlite => sqlite::run(session, &request, &canceller, stop).await?,
     };
+    if let Some(error) = transaction::ended_by_database(session, outcome.as_ref().err()) {
+        return Err(error);
+    }
     // A write that finished despite the cancel did happen, and must not be reported as cancelled.
     if let Some(why) = stopped
         && (request.statement.read_only || outcome.is_err())

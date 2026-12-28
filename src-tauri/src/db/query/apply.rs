@@ -23,6 +23,10 @@ pub async fn apply(session: &mut Session, statements: &[Planned], timeout: Durat
     let conflict = || {
         failed("failed", "A row was changed or deleted by someone else since it was loaded. Nothing was saved. Reload and try again.", None)
     };
+    // These writes have their own COMMIT, which would also commit whatever the user has pending.
+    if session.in_tx {
+        return Err(failed("failed", "A transaction is open on this connection. Commit or roll it back before saving grid edits.", None));
+    }
     let read_only = session.read_only;
     match &mut session.conn {
         Conn::Postgres { client, .. } => {

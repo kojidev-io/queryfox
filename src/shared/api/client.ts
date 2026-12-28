@@ -76,8 +76,11 @@ export const api = {
     command<{ columns: ColumnInfo[]; indexes: IndexInfo[] }>('describe_table', { id, schema, table }),
 
   /** Aborting `signal` also cancels the statement on the database server. */
-  runQuery: (id: string, body: { sql: string; maxRows?: number; confirmed?: boolean; schema?: string; params?: Record<string, string | null> }, signal?: AbortSignal) =>
+  runQuery: (id: string, body: { sql: string; maxRows?: number; confirmed?: boolean; schema?: string; params?: Record<string, string | null>; transaction?: boolean; record?: string }, signal?: AbortSignal) =>
     cancellable(signal, (queryId) => command<QueryResult>('run_query', { id, queryId, request: body })),
+
+  transaction: (id: string, action: 'begin' | 'commit' | 'rollback') => command<void>('transaction', { id, action }),
+  openTransactions: () => command<string[]>('open_transactions'),
 
   listHistory: (id: string) => command<HistoryEntry[]>('list_history', { id }),
   deleteHistoryEntry: (id: string, entryId: number) => command<void>('delete_history_entry', { id, entryId }),
@@ -93,15 +96,15 @@ export const api = {
     table: string,
     offset: number,
     limit: number,
-    options: { filters: RowFilter[]; sort?: { column: string; dir: 'asc' | 'desc' } } = { filters: [] },
+    options: { filters: RowFilter[]; sort?: { column: string; dir: 'asc' | 'desc' }; condition?: string } = { filters: [] },
   ) =>
     command<BrowseResult>('browse_rows', {
       id,
-      request: { schema, table, offset, limit, filters: options.filters, sort: options.sort?.column, dir: options.sort?.dir },
+      request: { schema, table, offset, limit, filters: options.filters, condition: options.condition ?? '', sort: options.sort?.column, dir: options.sort?.dir },
     }),
   /** Rows passing the filters; a string beyond what a number holds exactly. */
-  countRows: (id: string, schema: string, table: string, filters: RowFilter[]) =>
-    command<{ total: number | string | null }>('count_rows', { id, request: { schema, table, filters } }),
+  countRows: (id: string, schema: string, table: string, filters: RowFilter[], condition = '') =>
+    command<{ total: number | string | null }>('count_rows', { id, request: { schema, table, filters, condition } }),
   tableDdl: (id: string, schema: string, table: string) => command<string | null>('table_ddl', { id, schema, table }),
   /** All changes succeed together or none does. */
   applyChanges: (id: string, body: { schema: string; table: string; changes: RowChange[] }) =>

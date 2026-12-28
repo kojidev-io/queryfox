@@ -1,8 +1,10 @@
-import { Badge, Button, Kbd } from '@pradnyakuswara/ui';
+import { Badge, Button, Kbd } from '@kojidev-io/nirma-ui';
 import { BookmarkIcon, HistoryIcon, PlayIcon, SparkIcon, StopIcon } from '../../shared/icons';
 
 interface Props {
   readOnly: boolean;
+  inTransaction: boolean;
+  onBegin: () => void;
   /** There is SQL to work on. */
   hasSql: boolean;
   running: boolean;
@@ -17,12 +19,18 @@ interface Props {
   onCancel: () => void;
 }
 
-export function QueryToolbar({ readOnly, hasSql, running, aiOpen, onFormat, onExplain, onToggleAi, onSavedQueries, onHistory, onSave, onRun, onCancel }: Props) {
+export function QueryToolbar({ readOnly, inTransaction, onBegin, hasSql, running, aiOpen, onFormat, onExplain, onToggleAi, onSavedQueries, onHistory, onSave, onRun, onCancel }: Props) {
   return (
     <div className="query-actions">
       <Badge size="sm" variant={readOnly ? 'success' : 'warning'}>
         {readOnly ? 'Read-only' : 'Writable'}
       </Badge>
+      {!readOnly && (
+        <Button variant="ghost" size="sm" onClick={onBegin} disabled={inTransaction || running} title="Hold changes until you press Commit">
+          {inTransaction ? 'In transaction' : 'Begin'}
+        </Button>
+      )}
+      <span className="toolbar-sep" aria-hidden="true" />
       <Button variant="ghost" size="sm" onClick={onFormat} disabled={!hasSql} title="Format SQL (Ctrl/Cmd+Shift+F)">
         Format
       </Button>
@@ -32,15 +40,17 @@ export function QueryToolbar({ readOnly, hasSql, running, aiOpen, onFormat, onEx
       <Button variant="ghost" size="sm" leftIcon={<SparkIcon />} aria-expanded={aiOpen} onClick={onToggleAi} title="Write, explain or fix SQL with AI">
         AI
       </Button>
+      <span className="toolbar-sep" aria-hidden="true" />
       <Button variant="ghost" size="sm" aria-label="Saved queries" title="Saved queries" onClick={onSavedQueries}>
         <BookmarkIcon />
       </Button>
       <Button variant="ghost" size="sm" aria-label="History" title="History" onClick={onHistory}>
         <HistoryIcon />
       </Button>
-      <Button variant="outline" size="sm" onClick={onSave} disabled={!hasSql}>
+      <Button variant="ghost" size="sm" onClick={onSave} disabled={!hasSql}>
         Save
       </Button>
+      <span className="toolbar-sep" aria-hidden="true" />
       {running ? (
         <Button variant="danger" size="sm" leftIcon={<StopIcon />} onClick={onCancel}>
           Cancel

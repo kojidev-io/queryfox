@@ -1,4 +1,4 @@
-import { Radio, RadioGroup } from '@pradnyakuswara/ui';
+import { Radio, RadioGroup } from '@kojidev-io/nirma-ui';
 import type { Engine } from '../../../shared/api';
 import { DIALECTS, ENGINES } from '../../../shared/dialect';
 import type { ConnectionForm } from './useConnectionForm';

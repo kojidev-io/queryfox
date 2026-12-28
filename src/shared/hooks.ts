@@ -10,6 +10,8 @@ export function errorMessage(err: unknown): string {
     if (err.status === 502 || err.status === 403 || err.code === 'credentials_unreadable') return err.message;
     if (err.code === 'name_taken') return 'A connection with this name already exists.';
     if (err.code === 'limit_reached') return err.message;
+    // The database's answer to the user's own condition or statement, and transaction refusals.
+    if (err.code === 'query_error' || err.code === 'transaction_open' || err.code === 'transaction_lost') return err.message;
     if (err.code === 'ssh_secret_required') return 'Enter the SSH password or private key.';
     if (err.code === 'password_required_when_target_changes') return 'Re-enter the password when changing host, port, username or engine.';
   }

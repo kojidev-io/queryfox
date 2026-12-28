@@ -1,4 +1,4 @@
-import { Alert, Spinner } from '@pradnyakuswara/ui';
+import { Alert, Spinner } from '@kojidev-io/nirma-ui';
 import { api, type Connection, type SavedQuery } from '../../shared/api';
 import { useAsync } from '../../shared/hooks';
 import { BookmarkIcon } from '../../shared/icons';

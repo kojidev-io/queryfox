@@ -17,6 +17,8 @@ There is no server to run and no account to sign in to. Saved passwords and API 
 | --- | --- |
 | ![Rows of an orders table with filters and export](docs/screenshots/table-data.png) | ![ER diagram of six related tables](docs/screenshots/er-diagram.png) |
 
+![Editing rows of an orders table: one changed cell, two rows marked for deletion, and the details of the selected value](docs/screenshots/editing.png)
+
 <p align="center">
   <img src="docs/screenshots/dark-mode.png" alt="The SQL editor in the dark theme">
 </p>
@@ -49,19 +51,37 @@ Saving passwords needs a running Secret Service provider such as GNOME Keyring o
 - A sidebar grouped by environment, with favorite connections and tables, and menus to open, query, export or copy them
 - Duplicate a connection, or copy its connection string (without the password)
 - Connections through an SSH tunnel, signing in with a password or a private key
-- SQL editor with syntax highlighting, autocomplete, formatting and `:name` parameters
+- An editor for a whole connection or for a single schema
+- Explorer for schemas, tables and routines, with table structure, DDL and ER diagram views
+- Optional AI assistance: turn a question into SQL, explain a statement or fix one that failed, with the chat kept per connection
+- Checks for a new version at start-up, and installs a signed update only after you agree
+- Interface scale with `Ctrl` `+`, `-` and `0`
+- Windows installers (setup `.exe` and MSI, 64-bit and 32-bit; the setup `.exe` is in English or Indonesian) and Linux packages (AppImage, `.deb` and `.rpm`, 64-bit)
+
+## Writing and running SQL
+
+- Syntax highlighting, autocomplete, formatting and `:name` parameters
+- Short words expand to a statement: `sel`, `selw`, `selc`, `ins`, `upd`, `del`, `joi` and `cte`
+- `Ctrl+K` finds tables, also by column name; `Ctrl`+click a table name in the editor opens it
 - Confirmation before statements that change data, row and time limits, and cancel
 - Query plans with **Explain**, without running the statement
 - Query history and saved queries
-- Interface scale with `Ctrl` `+`, `-` and `0`
+
+## Working with table data
+
+- Infinite scroll, filters, a typed `WHERE` condition, sorting (the primary key in both directions) and counting all rows on request
+- A details panel for the selected value or the whole row
+- **Copy as** CSV, a Markdown table, an `IN (…)` list or `INSERT` statements
 - Export results as CSV, JSON or SQL `INSERT` statements to a file you choose
-- An editor for a whole connection or for a single schema
-- Explorer for schemas, tables and routines
-- Data grid with infinite scroll, filtering, sorting (the primary key in both directions) and counting all rows on request, plus editing on writable connections (the table needs a primary key)
-- Table structure, DDL and ER diagram views
-- Optional AI assistance: turn a question into SQL, explain a statement or fix one that failed, with the chat kept per connection
-- Checks for a new version at start-up, and installs a signed update only after you agree
-- Windows installers (setup `.exe` and MSI, 64-bit and 32-bit; the setup `.exe` is in English or Indonesian) and Linux packages (AppImage, `.deb` and `.rpm`, 64-bit)
+- On writable connections, edit cells, add rows and delete the rows of the selected cells with `Delete`. Nothing is written until **Save changes** is confirmed. The table needs a primary key.
+
+## Transactions
+
+On a writable connection, **Begin** holds your changes until you press **Commit** or **Rollback**. The confirmation of a changing statement also offers **Run, wait for Commit**.
+
+- After 5 minutes without a statement the banner warns, and after 30 minutes the transaction is rolled back.
+- Plain **Run** outside a transaction commits immediately.
+- On MySQL and MariaDB, statements that commit on their own, such as `CREATE` or `TRUNCATE`, are refused while a transaction is open. Changes to MyISAM tables cannot be rolled back.
 
 ## AI assistance
 
@@ -80,7 +100,7 @@ Sent to the provider: table and column names with their types and foreign keys, 
 
 Favorites and the AI chat of each connection (the last 50 exchanges) are kept in the application's web storage on the same computer. **Clear** in the AI panel removes a chat, and deleting a connection removes both.
 
-Query history keeps the full text of your statements, including any values typed into them. You can clear it from the history dialog.
+Query history and the drafts of open editors keep the text of your statements, including values typed into them. Passwords that QueryFox recognises, as in `PASSWORD '…'`, `IDENTIFIED BY` or a connection string, are written as `<hidden>`. Recognition is pattern-based, entries stored by versions up to 1.6.0 are not rewritten, and queries you save yourself are kept as typed. You can clear the history from its dialog.
 
 ## Security
 
@@ -88,13 +108,16 @@ Query history keeps the full text of your statements, including any values typed
 - **TLS:** `verify-full` checks the certificate and the host name. `require` encrypts but does not verify the server, and `disable` does not encrypt.
 - **SSH:** the server's host key is remembered on the first connection, and a changed key is refused until you enter the SSH password or key again.
 - **Read-only mode:** statements that could write are rejected, and the database session is also set to read-only.
+- **Writable connections:** statements that change data ask first. A statement that looks like a read but turns out to write is rolled back and asks too. On a production connection, a high-risk statement such as `DELETE` without a real condition asks you to type the connection name.
+- **Table filters:** a typed `WHERE` condition and table browsing keep nothing they change.
+- **What cannot be undone:** effects outside the database session, for example through `dblink`, are not covered by any of the above.
 - **One statement per run:** several statements in one request are rejected. A consequence is that MySQL `CREATE PROCEDURE` or trigger bodies containing `;` cannot be run.
 - **Schema editors** are a guard rail, not a permission system. Use database grants to enforce access.
 - **Limits:** by default a query returns at most 1,000 rows and is stopped after 30 seconds. Both can be changed under **Query limits**, up to 100,000 rows and 600 seconds; a result also stops at about 20 MB.
 
 ## Supported databases
 
-PostgreSQL, MySQL, MariaDB and SQLite (database files).
+PostgreSQL 12 or newer, MySQL 5.7 or newer, MariaDB 10.6 or newer, and SQLite (database files; the SQLite library is built into the app).
 
 ## Build from source
 
@@ -145,7 +168,7 @@ pnpm typecheck
 pnpm test
 cd src-tauri
 cargo fmt --check
-cargo clippy --all-targets
+cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 

@@ -1,4 +1,4 @@
-import { Alert, Checkbox } from '@pradnyakuswara/ui';
+import { Alert, Checkbox } from '@kojidev-io/nirma-ui';
 import type { ConnectionForm } from './useConnectionForm';
 
 export function ReadOnlyField({ model: { form, set, liftsReadOnly } }: { model: ConnectionForm }) {

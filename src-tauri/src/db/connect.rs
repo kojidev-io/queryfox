@@ -34,7 +34,7 @@ pub async fn connect(target: &Target, password: &str, ssh: Option<&SshParams>) -
         Ok::<_, AppError>((conn, tunnel))
     };
     let (conn, tunnel) = tokio::time::timeout(CONNECT_TIMEOUT, attempt).await.unwrap_or_else(|_| Err(failure("timeout")))?;
-    Ok(Session { conn, read_only: target.read_only, database: target.database.clone(), broken: false, tunnel })
+    Ok(Session { conn, read_only: target.read_only, database: target.database.clone(), broken: false, in_tx: false, tunnel })
 }
 
 /// Opens an existing file; a missing one is an error, never created empty.

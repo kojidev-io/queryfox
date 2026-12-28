@@ -1,4 +1,4 @@
-import { useToast } from '@pradnyakuswara/ui';
+import { useToast } from '@kojidev-io/nirma-ui';
 import { useEffect, useRef, useState } from 'react';
 import { api, type BrowseResult } from '../../shared/api';
 import { errorMessage } from '../../shared/hooks';

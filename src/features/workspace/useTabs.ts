@@ -1,6 +1,7 @@
 import type { RoutineInfo, RowFilter } from '../../shared/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { readSession, writeSession } from '../../shared/session-state';
+import { hideSecrets } from '../../shared/hide-secrets';
+import { readStored, writeStored } from '../../shared/session-state';
 
 /** A request to show a table's rows with these filters; `n` changes on every request. */
 export interface Jump {
@@ -24,9 +25,9 @@ interface Saved {
 }
 const isSaved = (v: unknown) => Array.isArray((v as Saved).tabs);
 
-/** Open editors/tables, like the editor tabs of a desktop client. They survive a page refresh. */
+/** Open editors/tables, like the editor tabs of a desktop client. They survive closing the app. */
 export function useTabs(storageKey: string) {
-  const [saved] = useState(() => readSession<Saved>(storageKey, { tabs: [], activeId: null }, isSaved));
+  const [saved] = useState(() => readStored<Saved>(storageKey, { tabs: [], activeId: null }, isSaved));
   const [tabs, setTabs] = useState<Tab[]>(saved.tabs);
   const [activeId, setActiveIdState] = useState<string | null>(saved.activeId);
   // Refs mirror the state so callbacks stay stable and always see the latest values.
@@ -35,7 +36,8 @@ export function useTabs(storageKey: string) {
   // Continue numbering after the restored tabs so ids and "Query n" titles stay unique.
   const seq = useRef(Math.max(0, ...saved.tabs.map((t) => Number(t.id.slice(1)) || 0)));
 
-  useEffect(() => writeSession(storageKey, { tabs, activeId }), [storageKey, tabs, activeId]);
+  // What is kept on disk never holds a password typed into an editor.
+  useEffect(() => writeStored(storageKey, { tabs: tabs.map((t) => (t.kind === 'query' ? { ...t, sql: hideSecrets(t.sql) } : t)), activeId }), [storageKey, tabs, activeId]);
 
   const commit = useCallback((next: Tab[], active: string | null) => {
     tabsRef.current = next;

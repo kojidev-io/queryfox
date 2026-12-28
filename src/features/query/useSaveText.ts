@@ -1,4 +1,4 @@
-import { useToast } from '@pradnyakuswara/ui';
+import { useToast } from '@kojidev-io/nirma-ui';
 import { api } from '../../shared/api';
 import { errorMessage } from '../../shared/hooks';
 

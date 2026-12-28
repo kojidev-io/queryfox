@@ -1,4 +1,4 @@
-import { Button, Checkbox, Input, Modal, Select, Textarea } from '@pradnyakuswara/ui';
+import { Button, Checkbox, Input, Modal, Select, Textarea } from '@kojidev-io/nirma-ui';
 import { useState, type FormEvent } from 'react';
 import type { CellValue, ColumnInfo } from '../../shared/api';
 import { enumOptions, fieldKind, insertValues, nowFor } from './add-row';

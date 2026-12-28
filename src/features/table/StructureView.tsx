@@ -1,4 +1,4 @@
-import { Alert, Badge, Spinner, Table, type ColumnDef } from '@pradnyakuswara/ui';
+import { Alert, Badge, Spinner, Table, type ColumnDef } from '@kojidev-io/nirma-ui';
 import type { ReactNode } from 'react';
 import { api, type ColumnInfo, type ConstraintInfo, type IndexInfo, type RoutineInfo, type TriggerInfo } from '../../shared/api';
 import { useAsync, type Async } from '../../shared/hooks';

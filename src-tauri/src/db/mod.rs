@@ -29,6 +29,8 @@ pub struct Session {
     pub read_only: bool,
     /// The configured database ("" if none).
     pub database: String,
+    /// A transaction the user began and has not committed or rolled back.
+    pub in_tx: bool,
     /// Set when the connection can no longer be trusted; it is replaced on next use.
     pub broken: bool,
     /// Kept open for as long as the session lives.

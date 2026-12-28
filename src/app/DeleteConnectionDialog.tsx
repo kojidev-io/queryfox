@@ -1,4 +1,4 @@
-import { Alert, Button, Modal } from '@pradnyakuswara/ui';
+import { Alert, Button, Modal } from '@kojidev-io/nirma-ui';
 import type { Connection } from '../shared/api';
 
 interface Props {

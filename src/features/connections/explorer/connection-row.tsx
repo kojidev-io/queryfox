@@ -1,4 +1,4 @@
-import { Button, ContextMenu } from '@pradnyakuswara/ui';
+import { Button, ContextMenu } from '@kojidev-io/nirma-ui';
 import type { Connection } from '../../../shared/api';
 import { addressOf } from '../../../shared/dialect';
 import { EditIcon, LockIcon, MoreIcon, PlugIcon, RefreshIcon, TerminalIcon, TrashIcon, UnplugIcon } from '../../../shared/icons';

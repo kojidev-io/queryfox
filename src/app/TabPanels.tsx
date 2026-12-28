@@ -1,4 +1,4 @@
-import { Alert, Spinner } from '@pradnyakuswara/ui';
+import { Alert, Spinner } from '@kojidev-io/nirma-ui';
 import { lazy, Suspense, useRef, type ReactNode } from 'react';
 import type { Connection } from '../shared/api';
 import { Disconnected } from '../features/connections/Disconnected';
@@ -76,6 +76,7 @@ export function TabPanels({ workspace, byId, connected, onConnectionState, refre
                             onActivity={refreshStatus}
                             onSaved={(saved) => workspace.markSaved(tab.id, saved)}
                             onOpenSaved={(saved) => openQuery(conn, saved.sql, saved, tab.schema)}
+                            onOpenTable={(schema, table) => openTable({ connectionId: conn.id, schema, table })}
                           />
                         </Loading>
                       ) : tab.kind === 'diagram' ? (
@@ -99,6 +100,7 @@ export function TabPanels({ workspace, byId, connected, onConnectionState, refre
                         </Loading>
                       ) : (
                         <TableView
+                          tabId={tab.id}
                           jump={tab.jump}
                           onFollow={(schema, table, filters) => {
                             onNavigate();

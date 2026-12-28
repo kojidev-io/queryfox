@@ -1,4 +1,4 @@
-import type { TreeNode } from '@pradnyakuswara/ui';
+import type { TreeNode } from '@kojidev-io/nirma-ui';
 import type { ReactNode } from 'react';
 import type { Connection, RoutineInfo, TableInfo } from '../../../shared/api';
 import { DIALECTS } from '../../../shared/dialect';

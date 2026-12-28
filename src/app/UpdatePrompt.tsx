@@ -1,4 +1,4 @@
-import { Alert, Button, Modal } from '@pradnyakuswara/ui';
+import { Alert, Button, Modal } from '@kojidev-io/nirma-ui';
 import { relaunch } from '@tauri-apps/plugin-process';
 import type { Update } from '@tauri-apps/plugin-updater';
 import { useState } from 'react';

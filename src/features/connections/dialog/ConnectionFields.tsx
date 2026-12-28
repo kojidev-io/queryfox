@@ -1,4 +1,4 @@
-import { Button, Input, Select } from '@pradnyakuswara/ui';
+import { Button, Input, Select } from '@kojidev-io/nirma-ui';
 import type { Environment } from '../../../shared/api';
 import { ReadOnlyField } from './ReadOnlyField';
 import type { ConnectionForm } from './useConnectionForm';

@@ -23,12 +23,19 @@ pub(super) fn postgres_failed(e: tokio_postgres::Error) -> AppError {
         "57014" => "cancelled",
         _ => "failed",
     };
-    failed(kind, db.message().chars().take(500).collect::<String>(), position)
+    let error = failed(kind, db.message().chars().take(500).collect::<String>(), position);
+    // 25006: a write was attempted where only reading is allowed.
+    if db.code().code() == "25006" { error.with("writes", serde_json::json!(true)) } else { error }
 }
 
 pub(super) async fn run(session: &mut Session, request: &Request<'_>, canceller: &Canceller, stop: &Notify) -> Outcome {
     let read_only = session.read_only;
     let Conn::Postgres { client, .. } = &session.conn else { return Err(AppError::invalid("Wrong session.")) };
+    let in_tx = session.in_tx;
+    // In the user's transaction, one failed statement must not spoil the rest of it.
+    if in_tx {
+        client.batch_execute("SAVEPOINT queryfox_statement").await.map_err(postgres_failed)?;
+    }
     // `public` stays on the path: extension types and operators (citext, ...) live there.
     if let Some(schema) = request.schema {
         client.batch_execute(&format!("SET search_path TO {}, public", quote_pg(schema))).await.map_err(postgres_failed)?;
@@ -88,9 +95,21 @@ pub(super) async fn run(session: &mut Session, request: &Request<'_>, canceller:
     if read_only {
         let _ = client.batch_execute("ROLLBACK").await;
     }
+    let mut spoiled = false;
+    if in_tx {
+        let end = if outcome.0.is_err() {
+            "ROLLBACK TO SAVEPOINT queryfox_statement; RELEASE SAVEPOINT queryfox_statement"
+        } else {
+            "RELEASE SAVEPOINT queryfox_statement"
+        };
+        spoiled = client.batch_execute(end).await.is_err();
+    }
     // The session is shared with the other editors of this connection.
     if request.schema.is_some() {
         let _ = client.batch_execute("RESET search_path").await;
+    }
+    if spoiled {
+        session.broken = true;
     }
     Ok(outcome)
 }
