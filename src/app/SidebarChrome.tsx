@@ -1,4 +1,4 @@
-import { CommandPalette, type CommandItem } from '@pradnyakuswara/ui';
+import { CommandPalette, type CommandItem } from '@kojidev-io/nirma-ui';
 import { useEffect, useState } from 'react';
 import type { Tab } from '../features/workspace/useTabs';
 import { api, type Connection, type SavedQuery } from '../shared/api';
@@ -33,6 +33,7 @@ interface PaletteProps {
   onDisconnect: (c: Connection) => void;
   onEdit: (c: Connection) => void;
   onDelete: (c: Connection) => void;
+  onOpenTable: (connectionId: string, schema: string, table: string) => void;
   onAiSettings: () => void;
   onQueryLimits: () => void;
   onCheckUpdate: () => void;
@@ -57,10 +58,54 @@ function useSavedQueries(open: boolean, connections: Connection[]) {
   return saved;
 }
 
+const MAX_TABLES = 2000;
+
+interface TableEntry {
+  conn: Connection;
+  schema: string;
+  table: string;
+  columns: string[];
+}
+
+/** Tables of the connections that are already open: searching must not connect anywhere by itself. */
+function useTables(open: boolean, connections: Connection[], connected: ReadonlySet<string>) {
+  const [tables, setTables] = useState<TableEntry[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    void Promise.all(
+      connections
+        .filter((c) => connected.has(c.id))
+        .map((conn) =>
+          api.completionMetadata(conn.id).then(
+            ({ columns }) => {
+              const found = new Map<string, TableEntry>();
+              for (const c of columns) {
+                const key = JSON.stringify([c.schema, c.table]);
+                let entry = found.get(key);
+                if (!entry) found.set(key, (entry = { conn, schema: c.schema, table: c.table, columns: [] }));
+                entry.columns.push(c.column);
+              }
+              return [...found.values()].slice(0, MAX_TABLES);
+            },
+            () => [],
+          ),
+        ),
+    ).then((groups) => {
+      if (!stale) setTables(groups.flat());
+    });
+    return () => {
+      stale = true;
+    };
+  }, [open, connections, connected]);
+  return tables;
+}
+
 /** Lives outside the sidebar so Ctrl+K keeps working while the sidebar is hidden. */
 export function Commands(props: PaletteProps) {
   const { open, onOpenChange, connections, connected, tabs, activeId, theme, sidebarOpen } = props;
   const saved = useSavedQueries(open, connections);
+  const tables = useTables(open, connections, connected);
   const byId = new Map(connections.map((c) => [c.id, c]));
   const active = tabs.find((tab) => tab.id === activeId);
 
@@ -73,6 +118,15 @@ export function Commands(props: PaletteProps) {
       icon: tab.kind === 'table' ? <TableIcon /> : tab.kind === 'routine' ? <FunctionIcon /> : <TerminalIcon />,
       keywords: ['tab', 'switch'],
       onSelect: () => props.onActivateTab(tab.id),
+    })),
+    ...tables.map((t) => ({
+      id: `table-${JSON.stringify([t.conn.id, t.schema, t.table])}`,
+      group: 'Tables',
+      label: `${t.schema}.${t.table}`,
+      description: t.conn.name,
+      icon: <TableIcon />,
+      keywords: t.columns,
+      onSelect: () => props.onOpenTable(t.conn.id, t.schema, t.table),
     })),
     ...connections.map((c) => ({
       id: `query-${c.id}`,
@@ -125,7 +179,7 @@ export function Commands(props: PaletteProps) {
       items={commands}
       hotkey="k"
       closeOnSelect
-      placeholder="Search tabs, queries, connections and actions…"
+      placeholder="Search tables, columns, tabs, queries and actions…"
       emptyText="Nothing found."
     />
   );

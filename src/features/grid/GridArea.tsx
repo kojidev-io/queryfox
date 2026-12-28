@@ -1,17 +1,28 @@
-import { Button } from '@pradnyakuswara/ui';
+import { Button, DropdownMenu, useToast } from '@kojidev-io/nirma-ui';
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { copyAs, type CopyFormat, type CopySource } from './copy-as';
+import { readStored, writeStored } from '../../shared/session-state';
+import { DetailsDrawer } from './DetailsDrawer';
 import { selectedValues, useRange, type Selection } from './selection';
-import { cellText, prettyValue, summarize } from './values';
+import { cellText, summarize } from './values';
 
-/** One selectable cell: click, drag or Shift+click for a rectangle; Enter from the keyboard. */
+/** One selectable cell: click, drag or Shift+click for a rectangle. From the keyboard the grid is one Tab stop:
+ * arrows move (Shift extends), Enter or F2 edits. */
 export function SelectableCell({ selection, r, c, children }: { selection: Selection; r: number; c: number; children: ReactNode }) {
   const selected = useSyncExternalStore(selection.subscribe, () => selection.has(r, c));
+  // Only one cell is a Tab stop: the one last moved to, else the first.
+  const tabbable = useSyncExternalStore(selection.subscribe, () => {
+    const focus = selection.get()?.focus;
+    return focus ? focus.r === r && focus.c === c : r === 0 && c === 0;
+  });
   // A cell's own controls (the editor, the foreign key link) keep their normal behaviour.
   const onControl = (target: EventTarget) => (target as HTMLElement).closest('input, button') !== null;
   return (
     <div
       className={selected ? 'grid-cell is-selected' : 'grid-cell'}
-      tabIndex={0}
+      tabIndex={tabbable ? 0 : -1}
+      data-r={r}
+      data-c={c}
       aria-selected={selected}
       onMouseDown={(e: MouseEvent<HTMLDivElement>) => {
         if (e.button !== 0 || onControl(e.target)) return;
@@ -26,7 +37,19 @@ export function SelectableCell({ selection, r, c, children }: { selection: Selec
       }}
       onKeyDown={(e: KeyboardEvent) => {
         if (onControl(e.target)) return;
-        if (e.key === 'Enter') selection.select(r, c, e.shiftKey);
+        const area = e.currentTarget.closest('.grid-area');
+        const to = target(area, e.key, r, c);
+        if (to) {
+          e.preventDefault();
+          selection.select(Number(to.dataset.r), Number(to.dataset.c), e.shiftKey);
+          to.focus();
+          return;
+        }
+        if (e.key === 'Enter' || e.key === 'F2') {
+          e.preventDefault(); // or the key would reach the editor that opens now
+          selection.select(r, c, e.shiftKey);
+          if (!e.shiftKey) e.currentTarget.querySelector('.cell-editable')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        }
         if (e.key === 'Escape') selection.clear();
       }}
     >
@@ -35,18 +58,62 @@ export function SelectableCell({ selection, r, c, children }: { selection: Selec
   );
 }
 
+const STEPS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
+/** The cell a navigation key leads to, if there is one. */
+function target(area: Element | null, key: string, r: number, c: number): HTMLElement | null {
+  if (!area) return null;
+  if (key === 'Home' || key === 'End') {
+    const row = area.querySelectorAll<HTMLElement>(`[data-r="${r}"]`);
+    return row[key === 'Home' ? 0 : row.length - 1] ?? null;
+  }
+  const step = STEPS[key];
+  return step ? area.querySelector<HTMLElement>(`[data-r="${r + step[0]}"][data-c="${c + step[1]}"]`) : null;
+}
+
 interface Props {
   selection: Selection;
   columns: string[];
   valueAt: (r: number, c: number) => unknown;
+  /** What "Copy as INSERT" writes into. */
+  source: CopySource;
+  /** Column facts for the details panel, where the columns are known. */
+  describe?: (column: string) => Array<[string, string]>;
+  /** Marking the selected rows (screen positions, both included) for deletion, on editable grids. */
+  rowRemoval?: { label: (from: number, to: number) => string; toggle: (from: number, to: number) => void } | undefined;
   /** The grid itself. */
   children: ReactNode;
 }
 
 /** A grid with its value panel and the summary of what is selected. */
-export function GridArea({ selection, columns, valueAt, children }: Props) {
+export function GridArea({ selection, columns, valueAt, source, describe, rowRemoval, children }: Props) {
+  const { toast } = useToast();
+  // Shown in the bar itself: a toast would sit on top of these buttons.
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const range = useRange(selection);
-  const [viewing, setViewing] = useState(false);
+  // The details panel opens by itself on a cell, unless it was closed before.
+  const [wanted, setWanted] = useState(() => readStored<boolean>('details', true, (v) => typeof v === 'boolean'));
+  const [shown, setShown] = useState(false);
+  const selected = !!range;
+  useEffect(() => {
+    if (!selected || !wanted) return setShown(false);
+    // A moment late, so a double-click reaches the same cell before the grid narrows.
+    const timer = setTimeout(() => setShown(true), 300);
+    return () => clearTimeout(timer);
+  }, [selected, wanted]);
+  useEffect(() => {
+    // The panel may now cover the cell that opened it.
+    if (shown) document.activeElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [shown]);
+  const toggle = (next: boolean) => {
+    setWanted(next);
+    writeStored('details', next);
+  };
 
   const rows = range ? selectedValues(range, valueAt) : [];
   const single = rows.length === 1 && rows[0]!.length === 1;
@@ -73,18 +140,67 @@ export function GridArea({ selection, columns, valueAt, children }: Props) {
     return () => document.removeEventListener('copy', copy);
   }, [selection]);
 
+  function copy(format: CopyFormat) {
+    if (!range) return;
+    const first = Math.min(range.anchor.c, range.focus.c);
+    const text = copyAs(format, source, columns.slice(first, first + (rows[0]?.length ?? 0)), rows);
+    void navigator.clipboard.writeText(text).then(
+      () => setCopied(true),
+      () => toast({ variant: 'danger', title: 'Could not copy' }),
+    );
+  }
+
+  const selectedRows = range ? ([Math.min(range.anchor.r, range.focus.r), Math.max(range.anchor.r, range.focus.r)] as const) : null;
+
+  function removeRows() {
+    if (!rowRemoval || !selectedRows || !range) return;
+    const { r, c } = range.focus;
+    rowRemoval.toggle(...selectedRows);
+    // The cells are drawn anew: put the keyboard back, so Delete again undoes it.
+    requestAnimationFrame(() => area.current?.querySelector<HTMLElement>(`[data-r="${r}"][data-c="${c}"]`)?.focus({ preventScroll: true }));
+  }
+
   return (
-    <div className="grid-area" ref={area}>
+    <div
+      className="grid-area"
+      ref={area}
+      onKeyDown={(e) => {
+        // Only from a cell: in the cell editor Delete removes text.
+        const target = e.target as HTMLElement;
+        if (e.key !== 'Delete' || !target.classList.contains('grid-cell')) return;
+        e.preventDefault();
+        removeRows();
+      }}
+    >
       <div className="grid-row">
         {children}
-        {viewing && range && <ValueViewer column={columns[range.focus.c] ?? ''} row={range.focus.r + 1} value={valueAt(range.focus.r, range.focus.c)} onClose={() => setViewing(false)} />}
+        {shown && range && <DetailsDrawer columns={columns} r={range.focus.r} c={range.focus.c} valueAt={valueAt} describe={describe} onClose={() => toggle(false)} />}
       </div>
       {range && (
         <div className="status-line selection-bar" role="status">
           <Summary values={rows.flat()} single={single} />
           <span className="status-actions">
-            <Button variant="ghost" size="sm" aria-pressed={viewing} onClick={() => setViewing((v) => !v)}>
-              {viewing ? 'Hide value' : 'View value'}
+            {copied && <span>Copied</span>}
+            {rowRemoval && selectedRows && (
+              <Button variant="ghost" size="sm" title="Or press Delete. Nothing is written until you save." onClick={removeRows}>
+                {rowRemoval.label(...selectedRows)}
+              </Button>
+            )}
+            <DropdownMenu
+              align="end"
+              items={[
+                { label: 'CSV with headers', onSelect: () => copy('csv') },
+                { label: 'Markdown table', onSelect: () => copy('markdown') },
+                { label: 'IN (…) list', onSelect: () => copy('in') },
+                { label: 'INSERT statements', onSelect: () => copy('insert') },
+              ]}
+            >
+              <Button variant="ghost" size="sm">
+                Copy as
+              </Button>
+            </DropdownMenu>
+            <Button variant="ghost" size="sm" aria-pressed={wanted} onClick={() => toggle(!wanted)}>
+              Details
             </Button>
             <Button variant="ghost" size="sm" onClick={selection.clear}>
               Clear
@@ -112,35 +228,5 @@ function Summary({ values, single }: { values: unknown[]; single: boolean }) {
         </>
       )}
     </span>
-  );
-}
-
-function ValueViewer({ column, row, value, onClose }: { column: string; row: number; value: unknown; onClose: () => void }) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const isNull = value === null || value === undefined;
-  const { text, json } = prettyValue(value);
-  return (
-    <aside className="value-viewer" aria-label="Cell value">
-      <header>
-        <strong title={column}>{column}</strong>
-        <span className="muted">
-          row {row}
-          {json && ' · JSON'}
-          {!isNull && ` · ${cellText(value).length.toLocaleString()} chars`}
-        </span>
-        <span className="grow" />
-        {/* The clipboard API exists only on https and localhost. */}
-        {!isNull && navigator.clipboard && (
-          <Button variant="ghost" size="sm" onClick={() => void navigator.clipboard.writeText(cellText(value)).then(() => setCopied(cellText(value)))}>
-            {copied === cellText(value) ? 'Copied' : 'Copy'}
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" aria-label="Close value panel" onClick={onClose}>
-          ✕
-        </Button>
-      </header>
-      {typeof value === 'string' && value.endsWith('… [truncated]') && <p className="muted">The server cut this value off; it is longer than shown.</p>}
-      {isNull ? <p className="cell-null">NULL</p> : <pre>{text}</pre>}
-    </aside>
   );
 }

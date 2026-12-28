@@ -1,4 +1,4 @@
-import { Button, Checkbox, Input, Modal } from '@pradnyakuswara/ui';
+import { Button, Checkbox, Input, Modal } from '@kojidev-io/nirma-ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 const FORM_ID = 'query-params-form';

@@ -31,6 +31,12 @@ pub struct QueryRequest {
     params: HashMap<String, Option<String>>,
     /// Set when the editor is opened on one schema rather than the whole connection.
     schema: Option<String>,
+    /// The interface shows a transaction as open on this connection.
+    #[serde(default)]
+    transaction: bool,
+    /// The text to remember in the history, with passwords blanked; `sql` is what runs.
+    #[serde(default)]
+    record: Option<String>,
 }
 
 const MAX_SQL_CHARS: usize = 100_000;
@@ -48,6 +54,34 @@ pub async fn run_query(
     let result = run(&store, &sessions, &id, request, &stop).await;
     sessions.running().remove(&query_id);
     result
+}
+
+/// Begins, commits or rolls back the user's own transaction.
+#[tauri::command]
+pub async fn transaction(
+    store: State<'_, Store>,
+    sessions: State<'_, Sessions>,
+    id: String,
+    action: query::TxAction,
+) -> Result<(), AppError> {
+    // Only beginning may open a session: a new one has nothing to commit.
+    let mut live =
+        if action == query::TxAction::Begin { open(&store, &sessions, &id).await? } else { sessions.slot(&id).lock_owned().await };
+    let session = live.as_mut().ok_or_else(query::lost)?;
+    query::transaction(session, action).await
+}
+
+/// Saved connections that have a transaction open, for an interface that was just reloaded.
+#[tauri::command]
+pub async fn open_transactions(sessions: State<'_, Sessions>) -> Result<Vec<String>, AppError> {
+    let slots: Vec<_> = sessions.slots().iter().map(|(id, slot)| (id.clone(), slot.clone())).collect();
+    let mut open = Vec::new();
+    for (id, slot) in slots {
+        if slot.lock().await.as_ref().is_some_and(|s| s.in_tx && !s.broken) {
+            open.push(id);
+        }
+    }
+    Ok(open)
 }
 
 #[tauri::command]
@@ -84,6 +118,11 @@ async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest
             "This connection is read-only. Only SELECT, SHOW, DESCRIBE, EXPLAIN and similar statements are allowed.",
         ));
     }
+    if request.transaction
+        && let Some(reason) = sql::refused_in_transaction(&request.sql, target.engine, &statement)
+    {
+        return Err(AppError::new(400, "query_error", reason).with("kind", json!("failed")));
+    }
     let bound = sql::bind(&request.sql, target.engine, &request.params).map_err(|e| match e {
         BindError::Missing(names) => {
             AppError::new(409, "parameters_required", "Parameter values are required.").with("names", json!(names))
@@ -103,6 +142,13 @@ async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest
         live = open(store, sessions, id) => live?,
     };
     let session = session(&mut live)?;
+    // Fails closed both ways: a write never lands outside, or inside, a transaction by surprise.
+    if request.transaction && !session.in_tx {
+        return Err(query::lost());
+    }
+    if !request.transaction && session.in_tx {
+        return Err(AppError::new(409, "transaction_open", "A transaction is open on this connection. Commit or roll it back first."));
+    }
     let limits = store.query_limits()?;
     let cap = limits.max_rows as usize;
     let max_rows = request.max_rows.unwrap_or(cap).clamp(1, cap);
@@ -115,7 +161,19 @@ async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest
         params: Vec::new(),
     };
     let started = Instant::now();
-    let result = query::execute(session, run, stop).await;
+    // On a writable connection a statement that looks like a read is first held to it. If the
+    // database says it writes (a function called from a SELECT), the user is asked like for any write.
+    let held_to_reading = statement.read_only && !target.read_only && !request.confirmed && !session.in_tx;
+    let result =
+        if held_to_reading { query::execute_without_effect(session, run, stop).await } else { query::execute(session, run, stop).await };
+    if held_to_reading
+        && let Err(e) = &result
+        && query::tried_to_write(e)
+    {
+        return Err(AppError::new(409, "confirmation_required", "Confirmation is required.")
+            .with("command", json!(statement.keyword))
+            .with("risk", json!("normal")));
+    }
     if let Err(e) = &result
         && e.status == 502
     {
@@ -127,7 +185,7 @@ async fn run(store: &Store, sessions: &Sessions, id: &str, request: QueryRequest
         Err(_) => ("error", elapsed(started), None),
     };
     let command = if statement.keyword.is_empty() { "?" } else { &statement.keyword };
-    let entry = NewHistory { sql: &request.sql, command, status, duration_ms, row_count };
+    let entry = NewHistory { sql: request.record.as_deref().unwrap_or(&request.sql), command, status, duration_ms, row_count };
     // A failure to remember the statement must not hide its result.
     if let Err(e) = store.add_history(id, entry) {
         log::error!("history: {}", e.message);

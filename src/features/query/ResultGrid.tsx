@@ -1,6 +1,6 @@
-import { Table, type ColumnDef } from '@pradnyakuswara/ui';
+import { Table, type ColumnDef } from '@kojidev-io/nirma-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { QueryResult } from '../../shared/api';
+import type { Engine, QueryResult } from '../../shared/api';
 import { GridArea, SelectableCell } from '../grid/GridArea';
 import { useSelection } from '../grid/selection';
 import { compareCells } from '../grid/values';
@@ -21,7 +21,7 @@ function Cell({ value }: { value: unknown }) {
 }
 
 /** Rows are windowed (only visible rows are in the DOM), so a full 100k-row result stays smooth. */
-export function ResultGrid({ result }: { result: QueryResult }) {
+export function ResultGrid({ result, engine }: { result: QueryResult; engine: Engine }) {
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(280);
   const [width, setWidth] = useState(0);
@@ -38,12 +38,14 @@ export function ResultGrid({ result }: { result: QueryResult }) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      setHeight(Math.max(120, Math.floor(entry.contentRect.height)));
-      setWidth(Math.floor(entry.contentRect.width));
+    // Widths are fitted to the whole row, panel included: opening it scrolls, it does not reflow.
+    const row = el.parentElement ?? el;
+    const ro = new ResizeObserver(() => {
+      setHeight(Math.max(120, Math.floor(el.clientHeight)));
+      setWidth(Math.floor(row.clientWidth));
     });
     ro.observe(el);
+    ro.observe(row);
     return () => ro.disconnect();
   }, []);
 
@@ -79,7 +81,7 @@ export function ResultGrid({ result }: { result: QueryResult }) {
   const data = useMemo<Row[]>(() => rows.map((v) => ({ v })), [rows]);
 
   return (
-    <GridArea selection={selection} columns={result.columns} valueAt={(r, c) => rows[r]?.[c]}>
+    <GridArea selection={selection} columns={result.columns} valueAt={(r, c) => rows[r]?.[c]} source={{ engine, table: ['exported_rows'] }}>
       <div className="result-grid compact-grid" ref={box}>
         <Table
           data={data}

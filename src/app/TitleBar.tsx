@@ -1,4 +1,4 @@
-import { Button, DropdownMenu, Kbd, Menubar, Modal, type DropdownMenuItem } from '@pradnyakuswara/ui';
+import { Button, DropdownMenu, Kbd, Menubar, Modal, type DropdownMenuItem } from '@kojidev-io/nirma-ui';
 import { isTauri } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { getCurrentWindow } from '@tauri-apps/api/window';

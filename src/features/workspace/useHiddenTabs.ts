@@ -24,6 +24,8 @@ export function useHiddenTabs(ids: string[], activeId: string | null) {
     const resize = new ResizeObserver(run);
     resize.observe(el);
     el.addEventListener('scroll', run, { passive: true });
+    // A tab slides in from the left: measured mid-way it looks cut off, so measure again after.
+    el.addEventListener('animationend', run);
     // A mouse wheel only scrolls vertically; turn that sideways. Not passive, so the page stays put.
     const wheel = (e: WheelEvent) => {
       if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
@@ -34,6 +36,7 @@ export function useHiddenTabs(ids: string[], activeId: string | null) {
     return () => {
       resize.disconnect();
       el.removeEventListener('scroll', run);
+      el.removeEventListener('animationend', run);
       el.removeEventListener('wheel', wheel);
     };
   }, []);

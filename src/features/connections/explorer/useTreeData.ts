@@ -1,7 +1,9 @@
+import { useToast } from '@kojidev-io/nirma-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Connection } from '../../../shared/api';
 import { errorMessage } from '../../../shared/hooks';
 import { readSession, writeSession } from '../../../shared/session-state';
+import { inTransaction, TRANSACTION_FIRST } from '../../workspace/transactions';
 import { belongsTo, connNodeId, folderNodeId } from './nodes';
 import type { Meta, Slot } from './types';
 
@@ -14,6 +16,7 @@ interface Options {
 
 /** What is expanded and what has been loaded for it. */
 export function useTreeData({ storageKey, onConnectionState, invalidated, onError }: Options) {
+  const { toast } = useToast();
   const [cache, setCache] = useState<Record<string, Slot>>({});
   const [expanded, setExpanded] = useState<string[]>(() => readSession<string[]>(storageKey, [], Array.isArray));
   useEffect(() => writeSession(storageKey, expanded), [storageKey, expanded]);
@@ -84,6 +87,7 @@ export function useTreeData({ storageKey, onConnectionState, invalidated, onErro
   /** Closes the live database connection and collapses the node. */
   const disconnect = useCallback(
     async (conn: Connection) => {
+      if (inTransaction(conn.id)) return void toast({ variant: 'warning', title: 'Not disconnected', description: TRANSACTION_FIRST });
       // Collapse first: closing a remote database can take seconds.
       forget(conn.id);
       onConnectionState(conn.id, false);
@@ -93,7 +97,7 @@ export function useTreeData({ storageKey, onConnectionState, invalidated, onErro
         /* the server may already have dropped it; the UI state is reset either way */
       }
     },
-    [forget, onConnectionState],
+    [forget, onConnectionState, toast],
   );
 
   /** Connect button: expand (which connects and loads the schemas). */

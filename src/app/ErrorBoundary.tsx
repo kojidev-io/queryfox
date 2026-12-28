@@ -1,4 +1,4 @@
-import { Button, EmptyState } from '@pradnyakuswara/ui';
+import { Button, EmptyState } from '@kojidev-io/nirma-ui';
 import { isTauri } from '@tauri-apps/api/core';
 import { Component, type ReactNode } from 'react';
 import { clearSession } from '../shared/session-state';

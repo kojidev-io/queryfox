@@ -94,7 +94,7 @@ Query history keeps the full text of your statements, including any values typed
 
 ## Supported databases
 
-PostgreSQL, MySQL, MariaDB and SQLite (database files).
+PostgreSQL 12 or newer, MySQL 5.7 or newer, MariaDB 10.6 or newer, and SQLite (database files; the SQLite library is built into the app).
 
 ## Build from source
 

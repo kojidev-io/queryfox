@@ -1,5 +1,5 @@
-import { I18nProvider, ToastProvider } from '@pradnyakuswara/ui';
-import '@pradnyakuswara/ui/styles.css';
+import { I18nProvider, ToastProvider } from '@kojidev-io/nirma-ui';
+import '@kojidev-io/nirma-ui/styles.css';
 import '@fontsource/host-grotesk/latin-400.css';
 import '@fontsource/host-grotesk/latin-500.css';
 import '@fontsource/host-grotesk/latin-600.css';

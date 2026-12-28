@@ -1,4 +1,4 @@
-import { Button, ContextMenu, type TreeNode } from '@pradnyakuswara/ui';
+import { Button, ContextMenu, type TreeNode } from '@kojidev-io/nirma-ui';
 import type { Connection, RoutineInfo, TableInfo } from '../../../shared/api';
 import { FunctionIcon, SchemaIcon, TableIcon, TerminalIcon, ViewIcon } from '../../../shared/icons';
 import { quoteIdent, selectAllSql } from '../../query/sql';

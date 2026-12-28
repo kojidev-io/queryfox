@@ -1,4 +1,4 @@
-import { Alert, Button, Spinner, Tabs, TabsList, TabsTrigger } from '@pradnyakuswara/ui';
+import { Alert, Button, Spinner, Tabs, TabsList, TabsTrigger } from '@kojidev-io/nirma-ui';
 import type { ComponentProps } from 'react';
 import type { Connection } from '../shared/api';
 import { Explorer } from '../features/connections/explorer/Explorer';

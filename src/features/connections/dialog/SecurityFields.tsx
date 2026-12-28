@@ -1,4 +1,4 @@
-import { Alert, Checkbox, Select } from '@pradnyakuswara/ui';
+import { Alert, Checkbox, Select } from '@kojidev-io/nirma-ui';
 import type { SslMode } from '../../../shared/api';
 import { ReadOnlyField } from './ReadOnlyField';
 import { SshFields } from './SshFields';

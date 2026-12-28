@@ -65,9 +65,33 @@ fn classify_skeleton(sk: &str) -> Statement {
             read_only = false; // locking reads
         }
     }
-    let high_risk = ["DROP", "TRUNCATE", "ALTER", "GRANT", "REVOKE"].contains(&keyword.as_str())
-        || (matches!(keyword.as_str(), "DELETE" | "UPDATE") && !has("WHERE"));
+    // Also inside WITH and EXPLAIN ANALYZE, where the first word does not say what happens.
+    let changes_rows = matches!(keyword.as_str(), "DELETE" | "UPDATE")
+        || (matches!(keyword.as_str(), "WITH" | "EXPLAIN") && !read_only && (has("DELETE") || (has("UPDATE") && !phrase("FOR UPDATE"))));
+    // "WHERE 1=1" and "... OR true" filter nothing.
+    let condition: String = spaced
+        .rsplit_once(" WHERE ")
+        .map(|(_, after)| after.chars().filter(|c| !c.is_whitespace() && !"();".contains(*c)).collect())
+        .unwrap_or_default();
+    let every_row =
+        !has("WHERE") || matches!(condition.as_str(), "1=1" | "TRUE" | "1") || ["OR 1=1", "OR 1 = 1", "OR TRUE"].iter().any(|p| phrase(p));
+    let high_risk = ["DROP", "TRUNCATE", "ALTER", "GRANT", "REVOKE"].contains(&keyword.as_str()) || (changes_rows && every_row);
     Statement { keyword, read_only, high_risk }
+}
+
+/// Why a statement may not run inside a transaction the user opened, if it may not. Anything that
+/// would end that transaction behind the buttons' back is refused.
+pub fn refused_in_transaction(sql: &str, engine: Engine, statement: &Statement) -> Option<&'static str> {
+    let keyword = statement.keyword.as_str();
+    if ["BEGIN", "START", "COMMIT", "ROLLBACK", "END", "ABORT", "SAVEPOINT", "RELEASE", "PREPARE", "XA"].contains(&keyword) {
+        return Some("Use the Commit and Rollback buttons while a transaction is open.");
+    }
+    // MySQL commits on its own before DDL and many other statements, so only known-safe ones pass.
+    let safe = ["SELECT", "SHOW", "DESCRIBE", "DESC", "EXPLAIN", "WITH", "VALUES", "TABLE", "INSERT", "UPDATE", "DELETE", "REPLACE"];
+    if engine == Engine::Mysql && (has_executable_comment(sql, engine) || !safe.contains(&keyword)) {
+        return Some("MySQL would commit the open transaction when running this. Commit or roll back first.");
+    }
+    None
 }
 
 /// True when something other than white space, comments or more semicolons follows a semicolon.
@@ -176,6 +200,45 @@ mod tests {
             ("INSERT INTO t VALUES (1)", false),
         ] {
             assert_eq!(classify(sql, PG).high_risk, high, "{sql}");
+        }
+    }
+
+    #[test]
+    fn nothing_can_end_a_transaction_by_the_side_door() {
+        let refused = |sql: &str, engine| refused_in_transaction(sql, engine, &classify(sql, engine)).is_some();
+        for sql in ["COMMIT", " /* x */ rollback", "BEGIN", "END", "ABORT", "SAVEPOINT a", "RELEASE a", "start transaction"] {
+            assert!(refused(sql, PG), "{sql}");
+            assert!(refused(sql, MY), "{sql}");
+        }
+        for sql in ["CREATE TABLE x (a int)", "DROP TABLE t", "TRUNCATE t", "SET autocommit = 1", "CALL p()", "/*! DROP TABLE t */"] {
+            assert!(refused(sql, MY), "{sql}");
+        }
+        for sql in ["SELECT 1", "UPDATE t SET a = 1 WHERE id = 1", "INSERT INTO t VALUES (1)", "DELETE FROM t"] {
+            assert!(!refused(sql, MY), "{sql}");
+        }
+        assert!(!refused("CREATE TABLE x (a int)", PG));
+    }
+
+    #[test]
+    fn filters_that_filter_nothing_are_high_risk() {
+        for sql in [
+            "DELETE FROM t WHERE 1=1",
+            "delete from t where ( true );",
+            "UPDATE t SET a = 2 WHERE 1 = 1",
+            "DELETE FROM t WHERE id = 3 OR 1=1",
+            "WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x",
+            "EXPLAIN ANALYZE DELETE FROM t",
+        ] {
+            assert!(classify(sql, PG).high_risk, "{sql}");
+        }
+        for sql in [
+            "DELETE FROM t WHERE id = 1",
+            "UPDATE t SET a = 1 WHERE b = 11",
+            "DELETE FROM t WHERE a = 1 OR trueish = 2",
+            "WITH x AS (DELETE FROM t WHERE id = 1 RETURNING *) SELECT * FROM x",
+            "SELECT * FROM t",
+        ] {
+            assert!(!classify(sql, PG).high_risk, "{sql}");
         }
     }
 

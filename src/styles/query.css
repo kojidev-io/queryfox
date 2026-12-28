@@ -1,6 +1,7 @@
 /* ---- query editor ---- */
 .query-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .query-actions { display: flex; align-items: center; gap: var(--space-2); }
+.toolbar-sep { width: 1px; height: 18px; background: var(--border-color); }
 .editor-box { flex: none; min-height: 100px; overflow: hidden; }
 .split-handle { flex: none; height: 5px; cursor: row-resize; touch-action: none; border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); background: var(--bg-sidebar); }
 .split-handle:hover, .split-handle:active, .split-handle:focus-visible { background: var(--ui-primary-ring); outline: none; }
@@ -8,7 +9,7 @@
 .result-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .result-panel > :not(.grid-area):not(.status-line) { margin: var(--space-3); }
 .status-line { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 36px; margin: 0; padding: 0 var(--space-3); border-top: 1px solid var(--border-color); background: var(--bg-sidebar); color: var(--text-secondary); font-family: var(--font-mono); font-size: 12px; }
-.status-actions { display: flex; gap: var(--space-1); margin-left: auto; }
+.status-actions { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
 .result-grid { flex: 1; min-height: 0; }
 .cell-text.is-num { text-align: right; }
 .cell-null { color: var(--text-muted); font-style: italic; font-size: 12px; }
@@ -34,7 +35,8 @@
 .tab-main:focus-visible, .tab-close:focus-visible { outline: 2px solid var(--ui-primary-ring); outline-offset: -2px; border-radius: var(--radius-sm); }
 .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .tab-conn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 11px; max-width: 80px; }
-.tab-close { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 20px; height: 20px; margin: 0 6px 0 2px; border-radius: var(--radius-sm); cursor: pointer; color: var(--text-muted); }
+.tab-close { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 24px; height: 24px; margin: 0 4px 0 0; border-radius: var(--radius-sm); cursor: pointer; color: var(--text-muted); }
+.tab-dirty { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-warning); }
 .tab-close:hover { background: var(--border-subtle); color: var(--text-primary); }
 .tab-panel { background: var(--bg-base); }
 .tab-panel > [role="alert"] { margin: var(--space-3); }
@@ -65,8 +67,19 @@
 .data-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .data-grid { flex: 1; min-height: 120px; }
 .cell-editable { display: block; width: 100%; min-height: 22px; cursor: default; }
-.data-grid .cell-edited { background: rgba(245, 158, 11, .30); }
-.data-grid .cell-deleted { background: rgba(220, 38, 38, .22); text-decoration: line-through; text-decoration-color: rgb(220, 38, 38); }
-.data-grid .cell-new { background: rgba(34, 197, 94, .25); }
+.data-grid .cell-edited { background: rgba(245, 158, 11, .14); box-shadow: inset 3px 0 0 var(--change-edited); }
+.data-grid .cell-deleted { background: rgba(220, 38, 38, .10); color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--change-deleted); }
+.data-grid .cell-new { background: rgba(34, 197, 94, .12); }
+/* The same three colours mark the cells and the counts above them. */
+:root { --change-edited: #d97706; --change-deleted: #dc2626; --change-new: #16a34a; }
+.pending-bar { gap: var(--space-2); }
+.pending-bar > strong { font-size: 13px; }
+.change-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--space-2); border: 1px solid var(--border-color); border-radius: var(--radius-full, 999px); font-size: 12.5px; white-space: nowrap; }
+.change-chip::before { content: ''; width: 8px; height: 8px; border-radius: 2px; }
+.change-chip.is-edited::before { background: var(--change-edited); }
+.change-chip.is-deleted::before { background: var(--change-deleted); }
+.change-chip.is-new::before { background: var(--change-new); }
 .cell-input { width: 100%; font-family: var(--font-mono); font-size: 12.5px; padding: 2px 4px; box-sizing: border-box; }
 .data-toolbar { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; flex-wrap: wrap; }
+.confirm-name { display: grid; gap: var(--space-1); margin-top: var(--space-3); font-size: 13px; }
+.confirm-name input { height: 32px; padding: 0 var(--space-2); border: 1px solid var(--border-color); border-radius: var(--radius-field); background: var(--bg-surface); color: var(--text-primary); font-family: var(--font-mono); }

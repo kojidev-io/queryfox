@@ -1,4 +1,4 @@
-import { FileUpload, Input, Select, Textarea } from '@pradnyakuswara/ui';
+import { FileUpload, Input, Select, Textarea } from '@kojidev-io/nirma-ui';
 import type { SshAuthMethod } from '../../../shared/api';
 import type { ConnectionForm } from './useConnectionForm';
 

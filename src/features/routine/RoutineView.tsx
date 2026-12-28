@@ -1,4 +1,4 @@
-import { Alert, Button, Spinner } from '@pradnyakuswara/ui';
+import { Alert, Button, Spinner } from '@kojidev-io/nirma-ui';
 import { useRef, useState } from 'react';
 import { api, type Connection, type RoutineInfo } from '../../shared/api';
 import { useAsync } from '../../shared/hooks';

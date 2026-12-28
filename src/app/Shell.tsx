@@ -1,9 +1,12 @@
-import { Alert, Button, EmptyState } from '@pradnyakuswara/ui';
+import { Alert, Button, EmptyState } from '@kojidev-io/nirma-ui';
 import { useCallback, useMemo, useState, type CSSProperties } from 'react';
 import { api, type Connection, type Engine } from '../shared/api';
 import { ConnectionErrorDialog, type ConnectionFailure } from '../features/connections/ConnectionErrorDialog';
 import { ConnectionDialog } from '../features/connections/dialog/ConnectionDialog';
 import type { Selection } from '../features/connections/explorer/Explorer';
+import { pendingTabs, usePendingTabs } from '../features/workspace/pending';
+import { inTransaction, TRANSACTION_FIRST, useTransactions } from '../features/workspace/transactions';
+import { TransactionBar } from './TransactionBar';
 import { TabStrip } from '../features/workspace/TabStrip';
 import { MAX_TABS, useTabs } from '../features/workspace/useTabs';
 import { errorMessage, useAsync } from '../shared/hooks';
@@ -20,6 +23,8 @@ import { UpdatePrompt } from './UpdatePrompt';
 import { useUpdate } from './useUpdate';
 import { useSidebarOpen } from './useSidebarOpen';
 import { useSidebarWidth } from './useSidebarWidth';
+import { DiscardDialog } from './DiscardDialog';
+import { useCloseGuard } from './useCloseGuard';
 import { DeleteConnectionDialog } from './DeleteConnectionDialog';
 import { Sidebar, type SidebarSection } from './Sidebar';
 import { TabPanels } from './TabPanels';
@@ -100,8 +105,24 @@ export function Shell() {
   // "+" keeps the schema of the editor it was pressed from.
   const activeSchema = activeTab?.kind === 'query' ? activeTab.schema : undefined;
 
+  // ---- unsaved grid edits are never dropped without asking ----
+  const unsaved = usePendingTabs();
+  const [closing, setClosing] = useState<string | null>(null);
+  const quit = useCloseGuard();
+  const inTx = useTransactions();
+  const { close, activate } = workspace;
+  const requestClose = useCallback(
+    (id: string) => {
+      if (!pendingTabs().has(id)) return close(id);
+      activate(id);
+      setClosing(id);
+    },
+    [close, activate],
+  );
+
   async function confirmDelete() {
     if (!toDelete) return;
+    if (inTransaction(toDelete.id)) return setDeleteError(TRANSACTION_FIRST);
     try {
       await api.deleteConnection(toDelete.id);
       clearTurns(toDelete.id);
@@ -126,6 +147,7 @@ export function Shell() {
   }
 
   async function disconnectFrom(c: Connection) {
+    if (inTransaction(c.id)) return setNotice(TRANSACTION_FIRST);
     // The server may already have dropped it; the UI state is reset either way.
     onConnectionState(c.id, false);
     setInvalidated((p) => ({ id: c.id, n: (p?.n ?? 0) + 1 }));
@@ -162,7 +184,7 @@ export function Shell() {
         onConnect={(c) => void connectTo(c)}
         onDisconnect={(c) => void disconnectFrom(c)}
         onEdit={onEdit}
-        onCloseTab={workspace.close}
+        onCloseTab={requestClose}
         onCloseAllTabs={() => setConfirmCloseAll(true)}
         onToggleTheme={toggleTheme}
         onAiSettings={() => setAiSettingsOpen(true)}
@@ -179,13 +201,14 @@ export function Shell() {
         theme={theme}
         sidebarOpen={sidebarOpen}
         onActivateTab={workspace.activate}
-        onCloseTab={workspace.close}
+        onCloseTab={requestClose}
         onCloseAllTabs={() => setConfirmCloseAll(true)}
         onShowSection={showSection}
         onConnect={(c) => void connectTo(c)}
         onDisconnect={(c) => void disconnectFrom(c)}
         onEdit={onEdit}
         onDelete={onDelete}
+        onOpenTable={(connectionId, schema, table) => openTable({ connectionId, schema, table })}
         onAiSettings={() => setAiSettingsOpen(true)}
         onQueryLimits={() => setLimitsOpen(true)}
         onToggleSidebar={toggleSidebar}
@@ -229,7 +252,7 @@ export function Shell() {
             connectionName={connectionName}
             environment={(id) => byId.get(id)?.environment ?? ''}
             onActivate={workspace.activate}
-            onClose={workspace.close}
+            onClose={requestClose}
             onCloseAll={workspace.closeAll}
             confirmCloseAll={confirmCloseAll}
             onConfirmCloseAll={setConfirmCloseAll}
@@ -237,6 +260,7 @@ export function Shell() {
             newQueryTarget={newQueryTarget}
             onNewQuery={(c) => openSchemaQuery(c, c.id === activeConnection?.id ? activeSchema : undefined)}
           />
+          <TransactionBar connections={connections} />
           {notice && (
             <div className="pad">
               <Alert variant="warning">{notice}</Alert>
@@ -288,6 +312,18 @@ export function Shell() {
           )}
         </main>
       </div>
+
+      <DiscardDialog
+        open={closing !== null && unsaved.has(closing)}
+        title="Close this tab?"
+        confirm="Discard and close"
+        onCancel={() => setClosing(null)}
+        onConfirm={() => {
+          if (closing) close(closing);
+          setClosing(null);
+        }}
+      />
+      <DiscardDialog open={quit.asking} title="Quit with unsaved changes?" confirm="Discard and quit" description={inTx.size > 0 ? 'An open transaction will be rolled back, and unsaved grid edits will be lost.' : undefined} onCancel={quit.cancel} onConfirm={quit.confirm} />
 
       <StatusBar tab={activeTab} connection={activeConnection} connectedCount={connected.size} />
 

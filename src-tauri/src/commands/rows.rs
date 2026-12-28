@@ -16,6 +16,19 @@ use crate::{
     store::Store,
 };
 
+/// A typed condition must not turn reading a table into something else (locks, SELECT INTO, ...).
+fn reading_only(statement: &sql::Statement) -> Result<(), AppError> {
+    if statement.read_only {
+        return Ok(());
+    }
+    Err(AppError::new(400, "query_error", "A WHERE condition can only read.").with("kind", json!("failed")))
+}
+
+/// Reads rows in a way that keeps nothing a typed condition or a view's function might change.
+async fn fetch(session: &mut Session, run: query::Request<'_>) -> Result<query::QueryResult, AppError> {
+    query::execute_without_effect(session, run, &Notify::new()).await
+}
+
 /// The table's real columns; an unknown table is an error.
 async fn columns_of(session: &mut Session, schema: &str, table: &str) -> Result<Vec<Column>, AppError> {
     let description = meta::describe_table(session, schema, table).await?;
@@ -45,6 +58,8 @@ pub struct BrowseRequest {
     filters: Vec<Filter>,
     sort: Option<String>,
     dir: Option<String>,
+    #[serde(default)]
+    condition: String,
 }
 
 #[tauri::command]
@@ -61,6 +76,7 @@ pub async fn browse_rows(
     let limit = request.limit.clamp(1, query::MAX_ROWS);
     let browse = Browse {
         filters: &request.filters,
+        condition: &request.condition,
         sort: request.sort.as_deref(),
         descending: request.dir.as_deref() == Some("desc"),
         limit,
@@ -68,6 +84,7 @@ pub async fn browse_rows(
     };
     let plan = edit::plan_browse(target.engine, &request.schema, &request.table, &columns, &browse)?;
     let statement = sql::classify(&plan.sql, target.engine);
+    reading_only(&statement)?;
     let run = query::Request {
         sql: &plan.sql,
         statement: &statement,
@@ -76,7 +93,7 @@ pub async fn browse_rows(
         timeout: store.query_limits()?.timeout(),
         params: plan.params,
     };
-    let mut result = query::execute(session, run, &Notify::new()).await?;
+    let mut result = fetch(session, run).await?;
     let has_more = result.truncated || result.rows.len() > limit;
     result.rows.truncate(limit);
 
@@ -107,6 +124,8 @@ pub struct CountRequest {
     table: String,
     #[serde(default)]
     filters: Vec<Filter>,
+    #[serde(default)]
+    condition: String,
 }
 
 /// Rows passing the filters, counted when the user asks, within the query time limit.
@@ -121,8 +140,9 @@ pub async fn count_rows(
     let mut live = open(&store, &sessions, &id).await?;
     let session = session(&mut live)?;
     let columns = columns_of(session, &request.schema, &request.table).await?;
-    let plan = edit::plan_count(target.engine, &request.schema, &request.table, &columns, &request.filters)?;
+    let plan = edit::plan_count(target.engine, &request.schema, &request.table, &columns, &request.filters, &request.condition)?;
     let statement = sql::classify(&plan.sql, target.engine);
+    reading_only(&statement)?;
     let run = query::Request {
         sql: &plan.sql,
         statement: &statement,
@@ -131,7 +151,7 @@ pub async fn count_rows(
         timeout: store.query_limits()?.timeout(),
         params: plan.params,
     };
-    let result = query::execute(session, run, &Notify::new()).await?;
+    let result = fetch(session, run).await?;
     let total = result.rows.first().and_then(|row| row.first()).cloned().unwrap_or(Value::Null);
     Ok(json!({ "total": total }))
 }

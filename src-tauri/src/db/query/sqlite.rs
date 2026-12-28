@@ -45,7 +45,7 @@ fn collect(conn: &rusqlite::Connection, job: &Job) -> Result<Collected, AppError
         return Err(failed("failed", "This statement changes data, but did not look like it. It was not run.", None));
     }
     let writes = !statement.readonly();
-    let mut out = Collected { columns: statement.column_names().into_iter().map(str::to_owned).collect(), ..Default::default() };
+    let mut out = Collected { columns: statement.column_names().map(str::to_owned).collect(), ..Default::default() };
     if out.columns.is_empty() {
         let changed = statement.execute(params_from_iter(&job.params)).map_err(sqlite_failed)?;
         // For other statements SQLite reports the count of an earlier one.
@@ -194,7 +194,7 @@ mod tests {
             ];
             let filters: Vec<edit::Filter> =
                 serde_json::from_value(json!([{ "column": "name", "op": "contains", "value": "ud" }])).unwrap();
-            let browse = edit::Browse { filters: &filters, sort: None, descending: false, limit: 10, offset: 0 };
+            let browse = edit::Browse { filters: &filters, condition: "", sort: None, descending: false, limit: 10, offset: 0 };
             let plan = edit::plan_browse(Engine::Sqlite, "main", "people", &columns, &browse).unwrap();
             let statement = sql::classify(&plan.sql, Engine::Sqlite);
             let request = super::super::Request {
@@ -213,6 +213,36 @@ mod tests {
             let planned = edit::plan_changes(Engine::Sqlite, "main", "people", &columns, &changes).unwrap();
             super::super::apply(&mut session, &planned, std::time::Duration::from_secs(5)).await.unwrap();
             assert_eq!(execute(&mut session, "SELECT name FROM people WHERE id = 2").await.unwrap().rows, [[json!("Dedi")]]);
+        });
+    }
+
+    #[test]
+    fn a_transaction_is_kept_until_it_is_committed_or_rolled_back() {
+        use super::super::{TxAction, apply, transaction};
+        let file = file();
+        tauri::async_runtime::block_on(async {
+            let mut session = open(&file, false).await;
+            let mut other = open(&file, false).await;
+            let count = |rows: Vec<Vec<serde_json::Value>>| rows.len();
+
+            assert!(transaction(&mut session, TxAction::Commit).await.is_err(), "nothing to commit");
+            transaction(&mut session, TxAction::Begin).await.unwrap();
+            execute(&mut session, "DELETE FROM people WHERE id = 1").await.unwrap();
+            assert_eq!(count(execute(&mut other, "SELECT * FROM people").await.unwrap().rows), 2);
+            assert!(apply(&mut session, &[], std::time::Duration::from_secs(5)).await.is_err(), "grid saves wait");
+            transaction(&mut session, TxAction::Rollback).await.unwrap();
+            assert_eq!(count(execute(&mut session, "SELECT * FROM people").await.unwrap().rows), 2);
+
+            transaction(&mut session, TxAction::Begin).await.unwrap();
+            execute(&mut session, "DELETE FROM people WHERE id = 1").await.unwrap();
+            // A failed statement leaves the earlier work pending.
+            assert!(execute(&mut session, "SELECT * FROM missing").await.is_err());
+            transaction(&mut session, TxAction::Commit).await.unwrap();
+            assert_eq!(count(execute(&mut other, "SELECT * FROM people").await.unwrap().rows), 1);
+            assert!(!session.in_tx);
+
+            let mut reading = open(&file, true).await;
+            assert!(transaction(&mut reading, TxAction::Begin).await.is_err());
         });
     }
 

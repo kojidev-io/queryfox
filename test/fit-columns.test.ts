@@ -19,6 +19,10 @@ describe('fitColumns', () => {
     expect(widths).toEqual([500, 500]);
   });
 
+  it('honours a larger minimum for one column', () => {
+    expect(fitColumns(['id', 'ok'], [['1', 'y']], 0, [96])).toEqual([96, 80]);
+  });
+
   it('copes with no columns and no rows', () => {
     expect(fitColumns([], [], 500)).toEqual([]);
     expect(fitColumns(['a'], [], 0)).toEqual([80]);

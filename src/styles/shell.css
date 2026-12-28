@@ -39,7 +39,7 @@
 .side-body { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--space-2) var(--space-2); }
 .side-body[hidden] { display: none; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-base); }
-.main > .empty-wrap, .main > :not(.tabstrip):not(.tab-panel):not(.pad) { margin: auto; padding: var(--space-6); }
+.main > .empty-wrap, .main > :not(.tabstrip):not(.tab-panel):not(.pad):not(.tx-bar) { margin: auto; padding: var(--space-6); }
 
 .sidebar[hidden] { display: none; }
 .body.is-collapsed { grid-template-columns: minmax(0, 1fr); }

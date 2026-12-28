@@ -16,7 +16,7 @@ fn changes(value: serde_json::Value) -> Vec<Change> {
 }
 
 fn browse<'a>(filters: &'a [Filter], sort: Option<&'a str>) -> Browse<'a> {
-    Browse { filters, sort, descending: true, limit: 100, offset: 0 }
+    Browse { filters, condition: "", sort, descending: true, limit: 100, offset: 0 }
 }
 
 #[test]
@@ -48,9 +48,9 @@ fn sorting_by_part_of_the_key_turns_the_whole_key() {
 #[test]
 fn counts_with_the_same_filters_as_the_page() {
     let filters = [Filter { column: "name".into(), op: Op::Eq, value: "a".into() }];
-    let pg = plan_count(PG, "s", "t", &usual(), &filters).unwrap();
+    let pg = plan_count(PG, "s", "t", &usual(), &filters, "").unwrap();
     assert_eq!(pg.sql, r#"SELECT COUNT(*) FROM "s"."t" WHERE "name" = 'a'"#);
-    let my = plan_count(MY, "s", "t", &usual(), &[]).unwrap();
+    let my = plan_count(MY, "s", "t", &usual(), &[], "").unwrap();
     assert_eq!(my.sql, "SELECT COUNT(*) FROM `s`.`t`");
 }
 
@@ -94,4 +94,18 @@ fn rejects_unsafe_changes() {
     let keyless = columns(&[("name", "text", false)]);
     assert!(plan_changes(PG, "s", "t", &keyless, &changes(json!([{ "op": "delete", "key": { "name": "x" } }]))).is_err());
     assert!(plan_changes(PG, "s", "t", &keyless, &changes(json!([{ "op": "insert", "values": { "name": "x" } }]))).is_ok());
+}
+
+#[test]
+fn a_typed_condition_stays_a_condition() {
+    let count = |condition: &str, engine| plan_count(engine, "s", "t", &usual(), &[], condition);
+    for engine in [PG, MY] {
+        let plan = count("name = 'a)' OR id > 1 -- note", engine).unwrap();
+        assert!(plan.sql.ends_with("WHERE (name = 'a)' OR id > 1 -- note\n)"), "{}", plan.sql);
+        for bad in ["1=1) UNION SELECT 1 FROM x WHERE (1=1", "1=1; DELETE FROM t", "id = ?", "(id = 1", "id = 1))(("] {
+            assert!(count(bad, engine).is_err(), "{bad}");
+        }
+    }
+    assert!(count("1 /*! ) */", MY).is_err());
+    assert!(!count("   ", PG).unwrap().sql.contains("WHERE"));
 }

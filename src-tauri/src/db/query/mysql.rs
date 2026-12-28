@@ -23,7 +23,9 @@ pub(super) fn mysql_failed(e: mysql_async::Error) -> AppError {
         1317 => "cancelled",
         _ => "failed",
     };
-    failed(kind, server.message.chars().take(500).collect::<String>(), None)
+    let error = failed(kind, server.message.chars().take(500).collect::<String>(), None);
+    // 1792: a write was attempted inside a read-only transaction.
+    if server.code == 1792 { error.with("writes", serde_json::json!(true)) } else { error }
 }
 
 fn mysql_cell(cell: Cell, column: &mysql_async::Column) -> Value {

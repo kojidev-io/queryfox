@@ -1,4 +1,4 @@
-import { Button } from '@pradnyakuswara/ui';
+import { Button } from '@kojidev-io/nirma-ui';
 import type { Connection } from '../../../shared/api';
 import { DIALECTS } from '../../../shared/dialect';
 import { CloseIcon } from '../../../shared/icons';

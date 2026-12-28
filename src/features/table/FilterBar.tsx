@@ -1,4 +1,4 @@
-import { Button, FilterChip } from '@pradnyakuswara/ui';
+import { Button, FilterChip } from '@kojidev-io/nirma-ui';
 import { useState, type FormEvent } from 'react';
 import type { ColumnInfo, FilterOp, RowFilter } from '../../shared/api';
 
@@ -22,13 +22,23 @@ interface Props {
   filters: RowFilter[];
   disabled: boolean;
   onChange: (filters: RowFilter[]) => void;
+  /** The WHERE condition in force, "" for none. */
+  condition: string;
+  onCondition: (condition: string) => void;
 }
 
 /** Conditions applied by the database to the whole table, joined with AND. */
-export function FilterBar({ columns, filters, disabled, onChange }: Props) {
+export function FilterBar({ columns, filters, disabled, onChange, condition, onCondition }: Props) {
   const [column, setColumn] = useState(columns[0]?.name ?? '');
   const [op, setOp] = useState<FilterOp>('eq');
   const [value, setValue] = useState('');
+  // What is being typed, reset when the condition in force changes from outside (following a key).
+  const [typed, setTyped] = useState(condition);
+  const [applied, setApplied] = useState(condition);
+  if (applied !== condition) {
+    setApplied(condition);
+    setTyped(condition);
+  }
 
   function add(e: FormEvent) {
     e.preventDefault();
@@ -36,6 +46,25 @@ export function FilterBar({ columns, filters, disabled, onChange }: Props) {
     onChange([...filters, { column, op, value: takesValue(op) ? value : '' }]);
     setValue('');
   }
+
+  const where = (
+    <input
+      className="filter-where"
+      aria-label="WHERE condition"
+      placeholder="WHERE …  (Enter to apply)"
+      title="A SQL condition, e.g. status = 'paid' OR total > 100"
+      value={typed}
+      maxLength={2000}
+      spellCheck={false}
+      disabled={disabled}
+      onChange={(e) => setTyped(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); // or the form would add the filter beside it
+        onCondition(typed.trim());
+      }}
+    />
+  );
 
   return (
     <form className="filter-bar" onSubmit={add} aria-label="Filter rows">
@@ -57,6 +86,7 @@ export function FilterBar({ columns, filters, disabled, onChange }: Props) {
       <Button type="submit" variant="outline" size="sm" disabled={disabled || filters.length >= 10}>
         Add filter
       </Button>
+      {where}
       {filters.map((f, i) => (
         <FilterChip
           key={`${i}-${f.column}-${f.op}-${f.value}`}

@@ -1,4 +1,4 @@
-import { Alert, Button, Modal } from '@pradnyakuswara/ui';
+import { Alert, Button, Modal } from '@kojidev-io/nirma-ui';
 import { useMemo, useState } from 'react';
 import { api, ApiError, type BrowseResult, type CellValue, type Connection, type RowChange } from '../../shared/api';
 import type { Edits, Inserts } from './grid-types';

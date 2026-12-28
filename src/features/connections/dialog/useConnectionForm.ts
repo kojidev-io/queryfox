@@ -1,3 +1,4 @@
+import { inTransaction, TRANSACTION_FIRST } from '../../workspace/transactions';
 import { useState, type FormEvent } from 'react';
 import { api, type Connection, type ConnectionInput, type Engine, type Environment, type SshAuthMethod, type SshInput, type SslMode } from '../../../shared/api';
 import { DIALECTS } from '../../../shared/dialect';
@@ -190,6 +191,7 @@ export function useConnectionForm({ editing, engine, template, onSaved }: Option
       else setStep(steps.indexOf('connection'));
       return setError('Re-enter the password when changing host, port, username or SSH tunnel.');
     }
+    if (editing && inTransaction(editing.id)) return setError(TRANSACTION_FIRST);
     setBusy('save');
     setError(null);
     try {

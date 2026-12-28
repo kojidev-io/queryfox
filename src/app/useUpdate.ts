@@ -1,4 +1,4 @@
-import { useToast } from '@pradnyakuswara/ui';
+import { useToast } from '@kojidev-io/nirma-ui';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../shared/hooks';

@@ -11,6 +11,11 @@ import { QueryToolbar } from './QueryToolbar';
 import { ResultPanel } from './ResultPanel';
 import { SavedQueriesDialog, SaveQueryDialog } from './SavedQueries';
 import { SqlEditor, type SqlEditorHandle } from './SqlEditor';
+import { useToast } from '@kojidev-io/nirma-ui';
+import { api } from '../../shared/api';
+import { errorMessage } from '../../shared/hooks';
+import { setInTransaction, useTransactions } from '../workspace/transactions';
+import { findTable } from './table-at';
 import { useCompletion } from './useCompletion';
 import { useEditorHeight } from './useEditorHeight';
 import { useQueryRun, type Params } from './useQueryRun';
@@ -28,9 +33,21 @@ interface Props {
   onSaved: (saved: SavedQuery) => void;
   /** A saved query was picked; it gets its own tab. */
   onOpenSaved: (saved: SavedQuery) => void;
+  /** A table name was Ctrl+clicked in the editor. */
+  onOpenTable: (schema: string, table: string) => void;
 }
 
-export function QueryView({ connection, schema, sql, onSqlChange, onActivity, onSaved, onOpenSaved }: Props) {
+export function QueryView({ connection, schema, sql, onSqlChange, onActivity, onSaved, onOpenSaved, onOpenTable }: Props) {
+  const { toast } = useToast();
+  const inTx = useTransactions().has(connection.id);
+  const begin = () =>
+    void api.transaction(connection.id, 'begin').then(
+      () => {
+        setInTransaction(connection.id, true);
+        onActivity();
+      },
+      (err) => toast({ variant: 'danger', title: 'Could not begin a transaction', description: errorMessage(err) }),
+    );
   const { run, running, elapsed, execute, cancel, pending, setPending, asking, setAsking } = useQueryRun(connection, schema, onActivity);
   const [historyOpen, setHistoryOpen] = useState(false);
   const lastParams = useRef<Params>({});
@@ -62,6 +79,8 @@ export function QueryView({ connection, schema, sql, onSqlChange, onActivity, on
         </h2>
         <QueryToolbar
           readOnly={connection.readOnly}
+          inTransaction={inTx}
+          onBegin={begin}
           hasSql={!!sql.trim()}
           running={running}
           aiOpen={ai.open}
@@ -79,7 +98,11 @@ export function QueryView({ connection, schema, sql, onSqlChange, onActivity, on
       <div className="query-body">
         <div className="query-work">
           <div className="editor-box" style={{ height: split.height }}>
-            <SqlEditor value={sql} onChange={onSqlChange} onRun={(t) => void execute(t)} engine={connection.engine} handle={editor} completion={completion} />
+            <SqlEditor value={sql} onChange={onSqlChange} onRun={(t) => void execute(t)} engine={connection.engine} handle={editor} completion={completion} onOpenTable={(name) => {
+              const found = completion && findTable(name, completion.joins.tables, completion.defaultSchema);
+              if (found) onOpenTable(found.schema, found.table);
+              return !!found;
+            }} />
           </div>
           <div className="split-handle" role="separator" aria-orientation="horizontal" aria-label="Resize editor" tabIndex={0} {...split.separator} />
           <ResultPanel
@@ -117,12 +140,22 @@ export function QueryView({ connection, schema, sql, onSqlChange, onActivity, on
         />
       )}
       <ConfirmRunDialog
+        inTransaction={inTx}
         pending={pending}
-        connectionName={connection.name}
+        connection={connection}
         onCancel={() => setPending(null)}
-        onRun={(p) => {
+        onRun={(p, hold) => {
           setPending(null);
-          void execute(p.sql, true, false, p.params);
+          const go = () => void execute(p.sql, true, false, p.params);
+          if (!hold) return go();
+          // Nothing runs unless the transaction really opened.
+          void api.transaction(connection.id, 'begin').then(
+            () => {
+              setInTransaction(connection.id, true);
+              go();
+            },
+            (err) => toast({ variant: 'danger', title: 'Not run: could not begin a transaction', description: errorMessage(err) }),
+          );
         }}
       />
     </section>

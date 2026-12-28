@@ -9,6 +9,22 @@ permissions:
   contents: read
 
 jobs:
+  # Known holes in the libraries we ship. Unmaintained crates are reported but do not fail.
+  audit:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm audit --audit-level=moderate
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit
+        working-directory: src-tauri
+
   windows:
     runs-on: windows-latest
     strategy:
@@ -54,6 +70,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -61,6 +79,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The Tauri build script needs the built interface to exist.
       - run: pnpm build
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
       - run: cargo test
         working-directory: src-tauri
       # On main only: its cache is the one a release tag can read.

@@ -1,8 +1,9 @@
-import { Button, Table, type ColumnDef } from '@pradnyakuswara/ui';
+import { Button, Table, type ColumnDef } from '@kojidev-io/nirma-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { BrowseResult, CellValue, ColumnInfo, ForeignKey, RowFilter } from '../../shared/api';
-import { fitColumns } from '../../shared/fit-columns';
+import { CHAR, fitColumns } from '../../shared/fit-columns';
 import { RefreshIcon, TrashIcon } from '../../shared/icons';
+import type { CopySource } from '../grid/copy-as';
 import { GridArea, SelectableCell } from '../grid/GridArea';
 import { useSelection } from '../grid/selection';
 import { EditableCell } from './EditableCell';
@@ -16,6 +17,7 @@ const PREFETCH_ROWS = 20;
 const isLocked = (v: unknown) => (typeof v === 'object' && v !== null) || (typeof v === 'string' && v.endsWith('… [truncated]'));
 
 interface GridProps {
+  source: CopySource;
   onNearEnd: (() => void) | undefined;
   types: ColumnInfo[];
   sort: Sort;
@@ -32,19 +34,21 @@ interface GridProps {
 }
 
 /** The virtualised table itself: cells, sorting headers, foreign keys and row actions. */
-export function RowGrid({ onNearEnd, types, sort, onSort, onFollow, data, edits, deleted, inserts, setEdits, setDeleted, setInserts }: GridProps) {
+export function RowGrid({ source, onNearEnd, types, sort, onSort, onFollow, data, edits, deleted, inserts, setEdits, setDeleted, setInserts }: GridProps) {
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(300);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      setHeight(Math.max(120, Math.floor(entry.contentRect.height)));
-      setWidth(Math.floor(entry.contentRect.width));
+    // Widths are fitted to the whole row, panel included: opening it scrolls, it does not reflow.
+    const row = el.parentElement ?? el;
+    const ro = new ResizeObserver(() => {
+      setHeight(Math.max(120, Math.floor(el.clientHeight)));
+      setWidth(Math.floor(row.clientWidth));
     });
     ro.observe(el);
+    ro.observe(row);
     return () => ro.disconnect();
   }, []);
 
@@ -67,6 +71,47 @@ export function RowGrid({ onNearEnd, types, sort, onSort, onFollow, data, edits,
     return edit && name in edit ? edit[name] : row.v[c];
   };
 
+  // Screen positions: the loaded rows first, then the pending inserts.
+  const rowsBetween = (from: number, to: number) => rows.slice(from, to + 1);
+  const allMarked = (from: number, to: number) => rowsBetween(from, to).every((r) => !r.isNew && deleted.has(r.i));
+  const rowRemoval = {
+    label: (from: number, to: number) => {
+      const count = rowsBetween(from, to).length;
+      const what = count === 1 ? 'row' : `${count} rows`;
+      return allMarked(from, to) ? `Undo delete ${what}` : `Delete ${what}`;
+    },
+    toggle: (from: number, to: number) => {
+      const chosen = rowsBetween(from, to);
+      const undo = allMarked(from, to);
+      setDeleted((current) => {
+        const next = new Set(current);
+        for (const r of chosen) {
+          if (r.isNew) continue;
+          if (undo) next.delete(r.i);
+          else next.add(r.i);
+        }
+        return next;
+      });
+      // A row that was only just added has nothing to delete: it is simply dropped.
+      const added = new Set(chosen.filter((r) => r.isNew).map((r) => -1 - r.i));
+      if (added.size > 0) {
+        setInserts((all) => all.filter((_row, k) => !added.has(k)));
+        selection.clear();
+      }
+    },
+  };
+
+  const describe = (name: string): Array<[string, string]> => {
+    const column = types.find((t) => t.name === name);
+    const fk = data.foreignKeys.find((k) => k.columns.includes(name));
+    const facts: Array<[string, string]> = [];
+    if (column) facts.push(['Type', column.type], ['Nullable', column.nullable ? 'yes' : 'no']);
+    if (column?.default) facts.push(['Default', column.default]);
+    if (data.primaryKey.includes(name)) facts.push(['Key', 'primary key']);
+    if (fk) facts.push(['References', `${fk.schema}.${fk.table}.${fk.refColumns[fk.columns.indexOf(name)]}`]);
+    return facts;
+  };
+
   const setCell = (rowIndex: number, column: string, original: unknown, value: CellValue) => {
     setEdits((all) => {
       const next = { ...all };
@@ -83,7 +128,9 @@ export function RowGrid({ onNearEnd, types, sort, onSort, onFollow, data, edits,
   const columns = useMemo<ColumnDef<GridRow>[]>(() => {
     const pk = new Set(data.primaryKey);
     // The row number, the delete button and the scrollbar take their share first.
-    const widths = fitColumns(data.columns, data.rows.slice(0, PAGE), width - 60 - (data.editable ? 60 : 0) - 18);
+    // Room for the name plus the sort mark, and the key on a primary key column.
+    const headers = data.columns.map((name) => Math.ceil(name.length * CHAR) + (pk.has(name) ? 80 : 56));
+    const widths = fitColumns(data.columns, data.rows.slice(0, PAGE), width - 60 - (data.editable ? 60 : 0) - 18, headers);
     // A staged change is shown on the whole row until it is saved or discarded: red = delete, green = new.
     const rowClass = (r: GridRow) => (r.isNew ? 'cell-new' : deleted.has(r.i) ? 'cell-deleted' : '');
     // Without a chosen sort the rows come ascending by primary key.
@@ -174,7 +221,7 @@ export function RowGrid({ onNearEnd, types, sort, onSort, onFollow, data, edits,
   }, [data, types, edits, deleted, sort, onSort, width, selection]);
 
   return (
-    <GridArea selection={selection} columns={data.columns} valueAt={valueAt}>
+    <GridArea selection={selection} columns={data.columns} valueAt={valueAt} source={source} describe={describe} rowRemoval={data.editable ? rowRemoval : undefined}>
       <div
         className="data-grid compact-grid"
         ref={box}

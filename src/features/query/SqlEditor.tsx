@@ -8,6 +8,8 @@ import { tags as t } from '@lezer/highlight';
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import type { Engine } from '../../shared/api';
 import { joinSuggestions, type JoinModel } from './join-complete';
+import { nameAt } from './table-at';
+import { templates } from './templates';
 import { statementAt } from './statement-at';
 import { applySql } from '../ai/apply-sql';
 
@@ -37,6 +39,8 @@ interface Props {
   readOnly?: boolean;
   /** Schemas, tables and columns offered by autocomplete. */
   completion?: Completion;
+  /** Ctrl/Cmd+click on a name; true when it was a table and has been opened. */
+  onOpenTable?: (name: string[]) => boolean;
 }
 
 export interface Completion {
@@ -54,7 +58,7 @@ const theme = EditorView.theme({
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.6' },
   '.cm-content': { caretColor: 'var(--text-primary)', padding: '8px 0' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text-primary)' },
-  '.cm-gutters': { backgroundColor: 'var(--bg-subtle)', color: 'var(--text-muted)', border: 'none', borderRight: '1px solid var(--border-subtle)' },
+  '.cm-gutters': { backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)', border: 'none', borderRight: '1px solid var(--border-subtle)' },
   '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--ui-primary-subtle) 45%, transparent)' },
   '.cm-activeLineGutter': { backgroundColor: 'var(--ui-primary-subtle)', color: 'var(--text-primary)' },
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--ui-primary-subtle)' },
@@ -110,9 +114,10 @@ const joinSource = (engine: Engine, model: JoinModel): CompletionSource => (cont
 
 function dialect(engine: Engine, completion?: Completion): Extension {
   const { highlight } = LANGUAGES[engine];
-  if (!completion) return sql({ dialect: highlight, upperCaseKeywords: true });
+  const snippets = highlight.language.data.of({ autocomplete: templates });
+  if (!completion) return [sql({ dialect: highlight, upperCaseKeywords: true }), snippets];
   const { joins, ...names } = completion;
-  return [sql({ dialect: highlight, upperCaseKeywords: true, ...names }), highlight.language.data.of({ autocomplete: joinSource(engine, joins) })];
+  return [sql({ dialect: highlight, upperCaseKeywords: true, ...names }), highlight.language.data.of({ autocomplete: joinSource(engine, joins) }), snippets];
 }
 
 async function formatIn(view: EditorView, engine: Engine) {
@@ -131,13 +136,13 @@ async function formatIn(view: EditorView, engine: Engine) {
   if (after !== before && view.state.sliceDoc(from, to) === before) view.dispatch({ changes: { from, to, insert: after } });
 }
 
-export function SqlEditor({ value, onChange, onRun, engine, handle, readOnly = false, completion }: Props) {
+export function SqlEditor({ value, onChange, onRun, engine, handle, readOnly = false, completion, onOpenTable }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const language = useRef(new Compartment());
   // Latest callbacks, so the editor is created once and never rebuilt (which would lose undo history).
-  const cb = useRef({ onChange, onRun });
-  cb.current = { onChange, onRun };
+  const cb = useRef({ onChange, onRun, onOpenTable });
+  cb.current = { onChange, onRun, onOpenTable };
   const engineRef = useRef(engine);
   engineRef.current = engine;
   // Where the last run text started, so database error positions land in the right place.
@@ -176,6 +181,17 @@ export function SqlEditor({ value, onChange, onRun, engine, handle, readOnly = f
           placeholder('Write SQL here…  Ctrl/Cmd+Enter runs the statement at the cursor'),
           theme,
           highlight,
+          EditorView.domEventHandlers({
+            mousedown: (event, ev) => {
+              if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false;
+              const pos = ev.posAtCoords({ x: event.clientX, y: event.clientY });
+              if (pos === null) return false;
+              const line = ev.state.doc.lineAt(pos);
+              if (!cb.current.onOpenTable?.(nameAt(line.text, pos - line.from))) return false;
+              event.preventDefault();
+              return true;
+            },
+          }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) cb.current.onChange(u.state.doc.toString());
           }),

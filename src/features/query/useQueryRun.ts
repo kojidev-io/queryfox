@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, type Connection, type QueryResult } from '../../shared/api';
+import { hideSecrets } from '../../shared/hide-secrets';
+import { inTransaction, setInTransaction, touchTransaction } from '../workspace/transactions';
 
 export type Run =
   | { status: 'idle' }
@@ -40,8 +42,9 @@ export function useQueryRun(connection: Connection, schema: string | undefined, 
     abort.current = ac;
     setElapsed(0);
     setRun({ status: 'running', startedAt: Date.now() });
+    touchTransaction(connection.id);
     try {
-      const result = await api.runQuery(connection.id, { sql: text, confirmed, schema, params }, ac.signal);
+      const result = await api.runQuery(connection.id, { sql: text, confirmed, schema, params, transaction: inTransaction(connection.id), record: hideSecrets(text) }, ac.signal);
       setRun({ status: 'done', result, explain });
     } catch (err) {
       if (ac.signal.aborted) return setRun({ status: 'cancelled' });
@@ -64,6 +67,9 @@ export function useQueryRun(connection: Connection, schema: string | undefined, 
       }
       setRun({ status: 'error', message: err instanceof ApiError ? err.message : 'Could not run the query.', sql: text });
     } finally {
+      touchTransaction(connection.id); // idle time counts from the end of the last statement
+      // A failure can end a transaction (lost connection, deadlock): ask what is still open.
+      if (inTransaction(connection.id)) await api.openTransactions().then((ids) => setInTransaction(connection.id, ids.includes(connection.id)), () => undefined);
       if (abort.current === ac) abort.current = null;
       onActivity();
     }

@@ -1,4 +1,4 @@
-import { Alert, Button, Input, Modal, Spinner } from '@pradnyakuswara/ui';
+import { Alert, Button, Input, Modal, Spinner } from '@kojidev-io/nirma-ui';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type Connection, type SavedQuery } from '../../shared/api';
 import { errorMessage, useAsync } from '../../shared/hooks';

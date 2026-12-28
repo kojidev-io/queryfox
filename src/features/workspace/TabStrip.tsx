@@ -1,8 +1,9 @@
-import { Button, DropdownMenu, Modal } from '@pradnyakuswara/ui';
+import { Button, DropdownMenu, Modal } from '@kojidev-io/nirma-ui';
 import { useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import { CloseIcon, DatabaseIcon, FunctionIcon, MoreIcon, PlusIcon, TableIcon, TerminalIcon, SchemaIcon } from '../../shared/icons';
 import type { Connection } from '../../shared/api';
 import { addressOf } from '../../shared/dialect';
+import { usePendingTabs } from './pending';
 import { useHiddenTabs } from './useHiddenTabs';
 import type { Tab } from './useTabs';
 
@@ -34,6 +35,7 @@ const shortName = (t: Tab) => (t.kind === 'table' ? t.table : t.kind === 'query'
 const iconOf = (t: Tab) => (t.kind === 'table' ? TableIcon : t.kind === 'diagram' ? SchemaIcon : t.kind === 'routine' ? FunctionIcon : TerminalIcon);
 
 export function TabStrip({ tabs, activeId, connectionName, environment, onActivate, onClose, onCloseAll, confirmCloseAll, onConfirmCloseAll, connections, newQueryTarget, onNewQuery }: Props) {
+  const unsaved = usePendingTabs();
   const { strip, hidden } = useHiddenTabs(tabs.map((t) => t.id), activeId);
   // Fixed position: the strip scrolls, so anything drawn inside it would be clipped.
   const [tip, setTip] = useState<{ tab: Tab; left: number; top: number } | null>(null);
@@ -107,6 +109,7 @@ export function TabStrip({ tabs, activeId, connectionName, environment, onActiva
                 <Icon width={14} height={14} />
                 <span className="tab-title">{shortName(t)}</span>
                 <span className="tab-conn">{name}</span>
+                {unsaved.has(t.id) && <span className="tab-dirty" role="img" aria-label="Unsaved changes" />}
               </button>
               <button type="button" className="tab-close" aria-label={`Close ${label}`} tabIndex={selected ? 0 : -1} onClick={() => {
                 hideTip();

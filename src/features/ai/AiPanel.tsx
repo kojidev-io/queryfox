@@ -1,4 +1,4 @@
-import { Alert, Button, Select, Textarea } from '@pradnyakuswara/ui';
+import { Alert, Button, Select, Textarea } from '@kojidev-io/nirma-ui';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { AiLanguage } from '../../shared/api';
 import type { AiAssist } from './useAiAssist';

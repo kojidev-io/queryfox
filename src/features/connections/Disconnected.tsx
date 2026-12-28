@@ -1,4 +1,4 @@
-import { Button, EmptyState } from '@pradnyakuswara/ui';
+import { Button, EmptyState } from '@kojidev-io/nirma-ui';
 import { useState } from 'react';
 import { api, type Connection } from '../../shared/api';
 import { errorMessage } from '../../shared/hooks';
