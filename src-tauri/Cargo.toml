@@ -1,6 +1,6 @@
 [package]
 name = "queryfox-desktop"
-version = "1.6.0"
+version = "1.7.0"
 description = "Desktop database client for PostgreSQL, MySQL, MariaDB and SQLite"
 authors = []
 license = ""
